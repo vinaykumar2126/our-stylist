@@ -1,0 +1,18 @@
+# Secrets
+.env
+*.json.key
+gcp-*.json
+
+# Real people's photos and generated outputs: NEVER commit
+stylist-backend/eval/people/*
+stylist-backend/eval/results/
+!stylist-backend/eval/people/.gitkeep
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+.DS_Store

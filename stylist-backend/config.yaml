@@ -1,0 +1,18 @@
+# Provider order: first = main, the rest = fallbacks.
+# Override the order without editing this file: TRYON_PROVIDERS=google_vto,fake
+# Secrets never go here. Adapters read API keys from env vars (see .env.example).
+
+tryon:
+  providers:
+    - name: fake
+      timeout_s: 5
+    # Uncomment as adapters land (after the head-to-head, put the winner first):
+    # - name: openai_sunburst
+    #   timeout_s: 90
+    #   settings: { model: gpt-image-2.5-sunburst }
+    # - name: openai_flare
+    #   timeout_s: 60
+    #   settings: { model: gpt-image-2.5-flare }
+    # - name: google_vto
+    #   timeout_s: 60
+    #   settings: { model: virtual-try-on-001, location: us-central1 }
