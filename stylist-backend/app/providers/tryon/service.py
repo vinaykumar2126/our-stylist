@@ -11,7 +11,7 @@ from app.providers.router import ProviderSlot, call_with_fallback
 from app.providers.tryon.base import TryOnProvider, TryOnRequest, TryOnResult
 
 
-async def _run_adapted(provider: TryOnProvider, req: TryOnRequest) -> TryOnResult:
+async def run_adapted(provider: TryOnProvider, req: TryOnRequest) -> TryOnResult:
     """Run one provider, working around missing capabilities."""
     if "scene" not in provider.capabilities:
         req = req.model_copy(update={"scene": None})  # skip scene; a later step may add it
@@ -49,5 +49,5 @@ def _validate(result: TryOnResult) -> None:
 async def try_on(slots: Sequence[ProviderSlot[TryOnProvider]], req: TryOnRequest) -> TryOnResult:
     """Raises AllProvidersFailed if every provider fails; the caller degrades."""
     return await call_with_fallback(
-        "try_on", slots, lambda p: _run_adapted(p, req), validate=_validate
+        "try_on", slots, lambda p: run_adapted(p, req), validate=_validate
     )

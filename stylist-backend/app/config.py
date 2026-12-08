@@ -7,6 +7,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, Field
 
+from app.images import ImagePolicy
 from app.providers.router import ProviderSlot
 from app.providers.tryon.base import TryOnProvider
 from app.providers.tryon.registry import build_tryon
@@ -38,6 +39,7 @@ class ProviderChain(BaseModel):
 
 class Config(BaseModel):
     tryon: ProviderChain
+    images: ImagePolicy = Field(default_factory=ImagePolicy)
 
 
 def load_config(path: Path = CONFIG_PATH) -> Config:

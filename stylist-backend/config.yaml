@@ -1,18 +1,31 @@
 # Provider order: first = main, the rest = fallbacks.
-# Override the order without editing this file: TRYON_PROVIDERS=google_vto,fake
+# Override the order without editing this file: TRYON_PROVIDERS=google_vto,openai_flare
 # Secrets never go here. Adapters read API keys from env vars (see .env.example).
+# After the head-to-head (scripts/compare_providers.py), put the winner first.
+
+# How incoming photos are cleaned up once at ingest (see app/images.py).
+images:
+  max_side_px: 2048       # shrink larger images; never enlarge
+  max_bytes: 8000000      # if PNG is still bigger, fall back to JPEG (Google's limit: 10 MB)
+  jpeg_quality: 95
 
 tryon:
   providers:
-    - name: fake
-      timeout_s: 5
-    # Uncomment as adapters land (after the head-to-head, put the winner first):
-    # - name: openai_sunburst
-    #   timeout_s: 90
-    #   settings: { model: gpt-image-2.5-sunburst }
-    # - name: openai_flare
-    #   timeout_s: 60
-    #   settings: { model: gpt-image-2.5-flare }
-    # - name: google_vto
-    #   timeout_s: 60
-    #   settings: { model: virtual-try-on-001, location: us-central1 }
+    - name: openai_sunburst
+      timeout_s: 120
+      settings:
+        model: gpt-image-2.5-sunburst
+        quality: high
+        size: 1024x1536
+    - name: openai_flare
+      timeout_s: 90
+      settings:
+        model: gpt-image-2.5-flare
+        quality: high
+        size: 1024x1536
+    - name: google_vto
+      timeout_s: 150         # whole outfit: one call per garment, chained
+      settings:
+        model: virtual-try-on-001
+        location: us-central1
+        price_per_image_usd: null   # TODO: confirm on Google's Vertex AI pricing page
