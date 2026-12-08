@@ -1,0 +1,41 @@
+# Runs lint + tests for the backend on every pull request and on main.
+# Tests are offline (no API keys needed): see AGENTS.md.
+# No path filters on purpose: the "test" check is REQUIRED to merge into main, and a
+# required check that never starts (e.g. on a docs-only PR) would block merging forever.
+name: backend-tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read # least privilege: the job only reads the code
+
+concurrency: # a new push to the same PR cancels the old run
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: stylist-backend
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: astral-sh/setup-uv@v10.4.2 # no moving major tag; pin exact
+        with:
+          working-directory: stylist-backend # uses .python-version (3.12) from here
+          cache-dependency-glob: stylist-backend/uv.lock
+
+      - name: Install (fails if uv.lock is out of date)
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+
+      - name: Tests
+        run: uv run pytest -q
