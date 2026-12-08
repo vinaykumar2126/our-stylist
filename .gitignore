@@ -8,6 +8,10 @@ stylist-backend/eval/people/*
 stylist-backend/eval/results/
 !stylist-backend/eval/people/.gitkeep
 
+# Store product photos (copyrighted): keep local only
+stylist-backend/eval/garments/*
+!stylist-backend/eval/garments/.gitkeep
+
 # Python
 .venv/
 __pycache__/
@@ -16,3 +20,6 @@ __pycache__/
 .ruff_cache/
 
 .DS_Store
+
+# Generated images
+stylist-backend/data/
