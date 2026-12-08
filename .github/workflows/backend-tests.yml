@@ -24,9 +24,9 @@ jobs:
       run:
         working-directory: stylist-backend
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2 # no moving major tag; pin exact
         with:
           working-directory: stylist-backend # uses .python-version (3.12) from here
           cache-dependency-glob: stylist-backend/uv.lock
