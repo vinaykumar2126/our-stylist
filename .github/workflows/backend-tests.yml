@@ -1,0 +1,41 @@
+# Runs lint + tests for the backend on every pull request and on main.
+# Tests are offline (no API keys needed): see AGENTS.md.
+name: backend-tests
+
+on:
+  pull_request:
+    paths: ["stylist-backend/**", ".github/workflows/backend-tests.yml"]
+  push:
+    branches: [main]
+    paths: ["stylist-backend/**", ".github/workflows/backend-tests.yml"]
+
+permissions:
+  contents: read # least privilege: the job only reads the code
+
+concurrency: # a new push to the same PR cancels the old run
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: stylist-backend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          working-directory: stylist-backend # uses .python-version (3.12) from here
+          cache-dependency-glob: stylist-backend/uv.lock
+
+      - name: Install (fails if uv.lock is out of date)
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+
+      - name: Tests
+        run: uv run pytest -q
