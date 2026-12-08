@@ -1,13 +1,13 @@
 # Runs lint + tests for the backend on every pull request and on main.
 # Tests are offline (no API keys needed): see AGENTS.md.
+# No path filters on purpose: the "test" check is REQUIRED to merge into main, and a
+# required check that never starts (e.g. on a docs-only PR) would block merging forever.
 name: backend-tests
 
 on:
   pull_request:
-    paths: ["stylist-backend/**", ".github/workflows/backend-tests.yml"]
   push:
     branches: [main]
-    paths: ["stylist-backend/**", ".github/workflows/backend-tests.yml"]
 
 permissions:
   contents: read # least privilege: the job only reads the code
