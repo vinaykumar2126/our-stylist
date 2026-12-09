@@ -2,6 +2,8 @@
 
 Read `STYLIST_BRIEF.md` first: it describes the product, the architecture and the plan.
 The backend lives in `stylist-backend/` (Python 3.12, managed with `uv`).
+**`docs/API.md` is the contract between clients and the backend.** Backend routes and response
+models must match it exactly; change it only via a PR that both frontend and backend agree on.
 
 ## Commands (run from `stylist-backend/`; `make` lists them all)
 - Install: `make install` (= `uv sync`)
