@@ -3,10 +3,11 @@
 Read `STYLIST_BRIEF.md` first: it describes the product, the architecture and the plan.
 The backend lives in `stylist-backend/` (Python 3.12, managed with `uv`).
 
-## Commands (run from `stylist-backend/`)
-- Install: `uv sync`
-- Tests: `uv run pytest -q` (must pass before opening a PR)
-- Lint + format: `uv run ruff check . && uv run ruff format .`
+## Commands (run from `stylist-backend/`; `make` lists them all)
+- Install: `make install` (= `uv sync`)
+- Lint + tests, same as CI: `make check` (must pass before opening a PR)
+- Auto-fix style: `make format`
+- Never run `make compare*` in tests or CI: those call real, paid APIs.
 
 ## Hard rules
 1. **Tests are offline.** Never call a real provider API (OpenAI, Google, Nebius, Linq) in tests.

@@ -1,6 +1,7 @@
 @STYLIST_BRIEF.md
 
-## Commands (run from stylist-backend/)
-- Install: `uv sync`
-- Tests: `uv run pytest -q`
-- Lint/format: `uv run ruff check . && uv run ruff format .`
+## Commands (run from stylist-backend/; `make` lists them all)
+- Install: `make install` (= `uv sync`)
+- Lint + tests, same as CI: `make check`
+- Auto-fix style: `make format`
+- Try-on comparison: `make compare` / `make compare-google` / `make compare-openai` (real APIs, cost money)
