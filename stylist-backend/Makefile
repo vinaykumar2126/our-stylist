@@ -3,7 +3,8 @@
 
 .DEFAULT_GOAL := help
 .PHONY: help install test lint format check providers \
-        compare compare-google compare-sunburst compare-flare compare-openai open
+        compare compare-google compare-sunburst compare-flare compare-openai open \
+        eval-critic eval-critic-nebius eval-critic-openai
 
 RUN := uv run
 
@@ -64,3 +65,16 @@ open: ## Open the most recent results page in your browser
 	if [ -n "$$latest" ] && [ -f "$$latest/index.html" ]; then \
 		echo "Opening $${latest}index.html"; open "$${latest}index.html"; \
 	else echo "No results yet. Run: make compare-google"; fi
+
+# --- Critic evaluation (calls real models; costs cents; asks before running) ---
+
+CRITIC_FLAGS := $(if $(CASES),--cases "$(CASES)") $(if $(YES),--yes)
+
+eval-critic: ## Run every Critic provider on eval/critic/cases.yaml
+	$(RUN) python scripts/eval_critic.py $(CRITIC_FLAGS)
+
+eval-critic-nebius: ## Run only the Nebius Critic
+	$(RUN) python scripts/eval_critic.py --only nebius $(CRITIC_FLAGS)
+
+eval-critic-openai: ## Run only the OpenAI Critic
+	$(RUN) python scripts/eval_critic.py --only openai $(CRITIC_FLAGS)

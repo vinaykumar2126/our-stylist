@@ -9,7 +9,7 @@ models must match it exactly; change it only via a PR that both frontend and bac
 - Install: `make install` (= `uv sync`)
 - Lint + tests, same as CI: `make check` (must pass before opening a PR)
 - Auto-fix style: `make format`
-- Never run `make compare*` in tests or CI: those call real, paid APIs.
+- Never run `make compare*` or `make eval-critic*` in tests or CI: those call real, paid APIs.
 
 ## Hard rules
 1. **Tests are offline.** Never call a real provider API (OpenAI, Google, Nebius, Linq) in tests.
