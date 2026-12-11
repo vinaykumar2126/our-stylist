@@ -983,3 +983,24 @@ a {
   gap: 12px;
   margin-bottom: 18px;
 }
+
+/* Shown whenever the app uses mock data, so it's never mistaken for real data. */
+.banner-demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--accent-burgundy-soft);
+  border-bottom: 1px solid var(--accent-burgundy-border);
+  color: var(--accent-burgundy-hover);
+  font-size: 13px;
+  text-align: center;
+}
+
+.banner-demo strong {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 11px;
+}

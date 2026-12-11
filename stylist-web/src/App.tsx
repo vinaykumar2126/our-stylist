@@ -17,7 +17,7 @@ import {
   INITIAL_SMS_LOGS,
   INITIAL_USER,
 } from "./data/mockData";
-import { isLiveApiConfigured, stylistApi } from "./lib/api";
+import { isLiveApiConfigured, mockModeReason, stylistApi } from "./lib/api";
 import { maskPhone } from "./lib/security";
 import type {
   AlertTrigger,
@@ -261,9 +261,16 @@ export const App: React.FC = () => {
         phoneE164={onboarding.phoneE164}
         phoneConnected={onboarding.phoneConnected}
         userName={onboarding.fullName}
-        apiModeLabel={isLiveApiConfigured() ? "Live HTTPS API" : "Mock (docs/API.md v1)"}
+        apiModeLabel={isLiveApiConfigured() ? "Live API" : "Mock (docs/API.md v1)"}
         onOpenNewLook={() => setNewLookOpen(true)}
       />
+
+      {mockModeReason() && (
+        <div className="banner-demo" role="status">
+          <strong>Demo data</strong>
+          <span>Not connected to the Stylist backend. {mockModeReason()}</span>
+        </div>
+      )}
 
       <main className="page-container">
         {toastMessage && (

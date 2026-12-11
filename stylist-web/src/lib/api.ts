@@ -22,8 +22,24 @@ import type {
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").trim().replace(/\/+$/, "");
 const API_MODE = (import.meta.env.VITE_API_MODE ?? "mock").trim().toLowerCase();
 
+// https:// everywhere, plus plain http for a backend running on this machine.
+const LOCAL_BACKEND_URL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/.*)?$/;
+
+const isAllowedBaseUrl = (url: string): boolean =>
+  url.startsWith("https://") || LOCAL_BACKEND_URL.test(url);
+
 export const isLiveApiConfigured = (): boolean =>
-  API_MODE === "live" && API_BASE_URL.startsWith("https://");
+  API_MODE === "live" && isAllowedBaseUrl(API_BASE_URL);
+
+/** Why the app is using mock data instead of the backend, or null when it's live. */
+export function mockModeReason(): string | null {
+  if (isLiveApiConfigured()) return null;
+  if (!API_BASE_URL) return "No backend configured (VITE_API_BASE_URL is empty).";
+  if (API_MODE !== "live") {
+    return `VITE_API_BASE_URL is set, but VITE_API_MODE is "${API_MODE}" instead of "live".`;
+  }
+  return "VITE_API_BASE_URL must use https:// (or http://localhost for local development).";
+}
 
 function recomputeCart(items: CartItem[]): Cart {
   const byStore = new Map<string, CartItem[]>();
@@ -153,9 +169,9 @@ class MockBackendStore {
           {
             id: crypto.randomUUID(),
             job_id: jobId,
-            title: "Tailored ivory linen + gold accent",
-            items: [MOCK_PRODUCTS.linenBlazer, MOCK_PRODUCTS.linenTrouser],
-            total: { amount_cents: 19600, currency: "USD" },
+            title: "Merino turtleneck + dark denim",
+            items: [MOCK_PRODUCTS.merinoTurtleneck, MOCK_PRODUCTS.darkJeans],
+            total: { amount_cents: 8399, currency: "USD" },
             tryon: { status: "pending", image_url: null },
             critic: { status: "pending" },
             saved: false,
@@ -340,7 +356,6 @@ async function liveFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers,
-    credentials: "include",
   });
   if (res.status === 204) {
     return undefined as T;
@@ -365,7 +380,7 @@ export const stylistApi = {
     return mockStore.getMe();
   },
 
-  async updateMe(patch: { sizes?: Partial<Sizes>; style_profile?: string | null }): Promise<User> {
+  async updateMe(patch: { sizes?: Partial<Sizes> }): Promise<User> {
     if (isLiveApiConfigured()) {
       return liveFetch<User>("/api/me", {
         method: "PATCH",
@@ -453,7 +468,27 @@ export const stylistApi = {
     return mockStore.addCartItem(payload);
   },
 
+  /**
+   * docs/API.md has no "change size" endpoint yet, so in live mode this re-adds the product
+   * in the new size and then removes the old item, using two contract endpoints.
+   * Add first, then remove: if the add fails, the user keeps their original item.
+   * If PATCH /api/cart/{id} is added to the contract later, switch to it here.
+   */
   async updateCartItemSize(cartItemId: string, size: string): Promise<Cart> {
+    if (isLiveApiConfigured()) {
+      const cart = await liveFetch<Cart>("/api/cart");
+      const item = cart.groups.flatMap((g) => g.items).find((i) => i.id === cartItemId);
+      if (!item) {
+        throw new StylistApiError(404, "not_found", "That item is no longer in your cart.");
+      }
+      await liveFetch<CartItem>("/api/cart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ product_id: item.product.id, size, look_id: item.look_id }),
+      });
+      await liveFetch<void>(`/api/cart/${encodeURIComponent(cartItemId)}`, { method: "DELETE" });
+      return liveFetch<Cart>("/api/cart");
+    }
     return mockStore.updateCartItemSize(cartItemId, size);
   },
 
