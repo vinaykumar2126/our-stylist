@@ -14,7 +14,7 @@ import logging
 
 from app.api.schemas import Job, Look, Money
 from app.conversation.intents import Intent, understand
-from app.jobs import finish_looks, plan_outfits, start_job
+from app.jobs import finish_looks, plan_outfits, scene_look, scene_slots, start_job
 from app.providers.errors import ProviderError
 from app.services import MAX_PHOTO_BYTES, PhotoError, delete_photo, save_look, store_photo
 from app.store import Conversation, UserRecord
@@ -331,9 +331,47 @@ class Flow:
         await self._send_cart_link()
 
     async def _on_scene(self, intent: Intent, got_photo: bool) -> None:
-        await self.say(
-            'Event photos are coming soon ✨ For now, pick a favourite or "add to cart".'
-        )
+        """ "Show me at the party": a photo of you in the look, at the event."""
+        job = self._job()
+        if job is None:
+            await self.say(self._next_step_hint())
+            return
+        if not scene_slots(self.state):
+            await self.say(
+                'Event photos are coming soon ✨ For now, pick a favourite or "add to cart".'
+            )
+            return
+        if not self.record.photo_key:
+            await self.say("Send me a full-body photo first, and I'll put you there 📸")
+            return
+        tried = [n for n, look in enumerate(job.looks, 1) if look.tryon.status == "ready"]
+        numbers = self._valid_numbers(intent, job) or self.convo.picked
+        numbers = numbers or (tried if len(tried) == 1 else [])
+        if not numbers:
+            await self.say(
+                f"Which look should I show at the {self.convo.occasion or 'event'}? "
+                '(e.g. "show me 2 at the party")'
+            )
+            return
+        numbers = numbers[:2]  # event photos are the priciest step: at most two per request
+        place = self.convo.occasion or "the event"
+        scene = ", ".join(filter(None, [f"at a {place}", self.convo.style, "natural lighting"]))
+        plural = "s" if len(numbers) > 1 else ""
+        await self.say(f"Creating your {place} photo{plural}… about 30 seconds ✨")
+        await self.channel.start_typing(self.chat_id)
+        self.state.spawn(self._run_scenes(job, numbers, scene, place))
+
+    async def _run_scenes(self, job: Job, numbers: list[int], scene: str, place: str) -> None:
+        for n in numbers:
+            look = job.looks[n - 1]
+            url = await scene_look(self.state, self.record, look, scene)
+            if url is None:
+                await self.say(f"I couldn't create the {place} photo for look {n}. Try again soon.")
+                continue
+            try:
+                await self.channel.send_image(self.chat_id, url, f"Look {n} at your {place} ✨")
+            except ProviderError:
+                await self.say(f"I made your {place} photo but couldn't send it. Try again soon.")
 
     async def _on_unknown(self, intent: Intent, got_photo: bool) -> None:
         if got_photo:

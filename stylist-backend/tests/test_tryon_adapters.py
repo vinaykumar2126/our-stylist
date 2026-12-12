@@ -80,3 +80,13 @@ async def test_google_filtered_output_becomes_provider_rejected(tmp_path, req):
     )
     with pytest.raises(ProviderRejected, match="safety"):
         await adapter.run(req)
+
+
+def test_openai_without_a_key_is_unavailable_with_a_clear_error(monkeypatch, req):
+    from app.providers.errors import ProviderError
+
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    adapter = OpenAIImageTryOn(name="openai_flare", model="m")
+    assert adapter.available is False
+    with pytest.raises(ProviderError, match="OPENAI_API_KEY"):
+        adapter.client  # noqa: B018 - accessing it is the test
