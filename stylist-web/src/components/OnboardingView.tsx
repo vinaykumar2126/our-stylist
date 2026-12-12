@@ -373,11 +373,13 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                 </div>
                 <div>
                   <div style={{ fontSize: 13.5, fontWeight: 700 }}>
-                    {user.has_photo
-                      ? user.photo_url?.startsWith("blob:")
-                        ? "Custom fitting room photo uploaded (valid JPEG/PNG/WebP/HEIC)"
-                        : "Sample editorial silhouette active (mock mode)"
-                      : "No photo stored (try-on will be skipped)"}
+                    {!user.has_photo
+                      ? "No photo stored (try-on will be skipped)"
+                      : user.photo_url?.startsWith("blob:")
+                        ? "Custom fitting room photo uploaded (mock mode)"
+                        : user.photo_url
+                          ? "Your full-body photo is saved and ready for try-on"
+                          : "Sample editorial silhouette active (mock mode)"}
                   </div>
                   <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>
                     Endpoint contract: <code>POST /api/photo</code> (multipart/form-data, ≤25 MB)

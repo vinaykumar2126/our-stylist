@@ -21,6 +21,7 @@ import {
   type Product,
 } from "../types/api";
 import { GarmentThumbnail, LookArtwork } from "./FashionArtwork";
+import { sanitizeImageUrl } from "../lib/security";
 
 interface SavedLooksViewProps {
   eventContext: EventContext;
@@ -119,7 +120,9 @@ export const SavedLooksView: React.FC<SavedLooksViewProps> = ({
             const meta = lookMeta[look.id];
             const isWinner = Boolean(meta?.isWinner);
             const isSelected = activeLook?.id === look.id;
-            const viewMode = viewModeByLook[look.id] ?? (isWinner ? "scene" : "tryon");
+            const hasRealPhoto = look.tryon.status === "ready" && !!sanitizeImageUrl(look.tryon.image_url);
+            const viewMode =
+              viewModeByLook[look.id] ?? (isWinner && !hasRealPhoto ? "scene" : "tryon");
             const criticScore = look.critic.status === "ready" ? look.critic.score.toFixed(1) : "—";
             const isRubricExpanded = expandedRubricId === look.id;
 
@@ -141,6 +144,8 @@ export const SavedLooksView: React.FC<SavedLooksViewProps> = ({
                     }
                     mode={viewMode}
                     customPhotoUrl={customPhotoUrl}
+                    tryon={look.tryon}
+                    title={look.title}
                   />
 
                   {isWinner && (

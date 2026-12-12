@@ -1,14 +1,19 @@
-"""The styling job: one pipeline for every channel (website and iMessage), brief 5.1.
+"""The styling pipeline, as reusable steps shared by every channel (brief 5.1).
 
-Order: plan outfits -> announce them (text, prices, total) -> try-on + Critic for all looks in
-parallel -> deliver each look as soon as it finishes. Guards: every external call has a timeout
-(the provider router), a failing look never fails the job, and nothing here ever raises.
+  plan_outfits()  -> outfit ideas from real catalog products (no try-on yet)
+  finish_looks()  -> try-on + Critic for the chosen looks in parallel, each sent when done
+  run_style_job() -> both steps for every look: the website's POST /api/style
+
+iMessage runs the steps separately so the user picks which looks to try (app/conversation/flow.py).
+Guards: every external call has a timeout (the provider router), a failing look never fails the
+job, and nothing here raises.
 """
 
 import asyncio
 import logging
 import shutil
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import Protocol
 
 from app.api.schemas import CriticOut, CriticScoresOut, Job, Look, Money
@@ -60,36 +65,70 @@ async def run_style_job(state, record: UserRecord, job: Job, listener: JobListen
 
 
 async def _run(state, record: UserRecord, job: Job, listener: JobListener | None) -> None:
-    budget = parse_budget_cents(job.request_text)
-    plans = await PLANNER.plan(job.request_text, state.products)
+    looks = plan_outfits(state, job)
+    if not looks:
+        return
+    if listener:
+        await _safe(listener.on_outfits(job), "on_outfits")
+
+    async def on_ready(look: Look) -> None:
+        if listener:
+            await _safe(listener.on_look_ready(job, look), "on_look_ready")
+
+    await finish_looks(state, record, job, looks, on_ready)
+
+
+def plan_outfits(state, job: Job, budget_cents: int | None = None) -> list[Look]:
+    """Fill job.looks with outfit ideas made only of real catalog items (validated in code).
+
+    Try-on starts as "skipped" until finish_looks() runs for a look. No match -> job "failed".
+    """
+    budget = budget_cents if budget_cents is not None else parse_budget_cents(job.request_text)
+    plans = PLANNER.plan_sync(job.request_text, state.products, budget)
     chosen = validate_plans(plans, state.products, budget)
     if not chosen:
         job.status = "failed"
         job.message = (
             "I couldn't find matching items in the catalog. Try a different occasion or budget."
         )
-        return
-
-    looks_with_items: list[tuple[Look, list[CatalogProduct]]] = []
-    for plan, items in chosen:
-        look = Look(
+        return []
+    job.looks = [
+        Look(
             id=str(uuid.uuid4()),
             job_id=job.id,
             title=plan.title,
             items=[p.public() for p in items],
             total=Money(amount_cents=sum(p.price.amount_cents for p in items)),
+            tryon={"status": "skipped"},
         )
-        looks_with_items.append((look, items))
-    job.looks = [look for look, _ in looks_with_items]
-    if listener:
-        await _safe(listener.on_outfits(job), "on_outfits")
+        for plan, items in chosen
+    ]
+    return job.looks
 
-    tasks = [_finish_look(state, record, job, look, items) for look, items in looks_with_items]
+
+async def finish_looks(
+    state,
+    record: UserRecord,
+    job: Job,
+    looks: list[Look],
+    on_ready: Callable[[Look], Awaitable[None]] | None = None,
+) -> None:
+    """Try-on + Critic for `looks` in parallel; `on_ready` gets each one as soon as it's done."""
+    job.status = "working"
+    for look in looks:
+        look.tryon.status, look.tryon.image_url = "pending", None
+        look.critic = CriticOut(status="pending")
+    tasks = [_finish_look(state, record, job, look, _catalog_items(state, look)) for look in looks]
     for done in asyncio.as_completed(tasks):
         look = await done
-        if listener:
-            await _safe(listener.on_look_ready(job, look), "on_look_ready")
+        if on_ready:
+            await _safe(on_ready(look), "on_ready")
     job.status = "done"
+
+
+def _catalog_items(state, look: Look) -> list[CatalogProduct]:
+    """The catalog entries behind a look's items (they carry the internal try-on images)."""
+    return [p for item in look.items if (p := state.products.get(item.id)) is not None]
 
 
 async def _finish_look(state, record, job: Job, look: Look, items: list[CatalogProduct]) -> Look:

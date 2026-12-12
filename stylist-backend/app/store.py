@@ -4,6 +4,7 @@ In-memory for development: data resets when the server restarts. A Postgres (Sup
 implementation replaces this class later; the API routes only call these methods.
 """
 
+import time
 import uuid
 from dataclasses import dataclass, field
 
@@ -19,13 +20,40 @@ class UserRecord:
 
 
 @dataclass
+class Conversation:
+    """Where one person is in the styling conversation (per 1:1 chat, or per person in a group)."""
+
+    key: str
+    chat_id: str
+    user_id: str  # whose photo, looks and cart these are
+    is_group: bool = False
+    phase: str = "start"  # start -> need_details -> proposed -> trying -> reviewed
+    occasion: str | None = None
+    budget_cents: int | None = None
+    style: str | None = None
+    asked_details: bool = False
+    job_id: str | None = None
+    wanted: list[int] = field(default_factory=list)  # look numbers to try, waiting on a photo
+    picked: list[int] = field(default_factory=list)  # favourite look numbers
+
+    def reset(self) -> None:
+        self.phase, self.occasion, self.budget_cents, self.style = "start", None, None, None
+        self.asked_details, self.job_id, self.wanted, self.picked = False, None, [], []
+
+
+@dataclass
 class InMemoryStore:
     users: dict[str, UserRecord] = field(default_factory=dict)
     jobs: dict[str, tuple[str, Job]] = field(default_factory=dict)  # job_id -> (user_id, job)
     cart: dict[str, list[CartItem]] = field(default_factory=dict)  # user_id -> items
     processed_events: set[str] = field(default_factory=set)  # webhook de-duplication
     look_messages: dict[str, tuple[str, str]] = field(default_factory=dict)  # msg -> (user, look)
-    delivered: dict[str, list[str]] = field(default_factory=dict)  # user -> look ids, in order
+    # Group voting: which message shows which look, and each person's current vote.
+    vote_messages: dict[str, tuple[str, str]] = field(default_factory=dict)  # msg -> (job, look)
+    votes: dict[str, dict[str, str]] = field(default_factory=dict)  # job -> {voter: look}
+    group_jobs: dict[str, str] = field(default_factory=dict)  # group chat -> latest job id
+    engaged_until: dict[tuple[str, str], float] = field(default_factory=dict)  # (chat, who)
+    conversations: dict[str, Conversation] = field(default_factory=dict)
 
     # --- users ---
     def get_or_create_user(self, user_id: str) -> UserRecord:
@@ -80,12 +108,47 @@ class InMemoryStore:
     def look_for_message(self, message_id: str) -> tuple[str, str] | None:
         return self.look_messages.get(message_id)
 
-    def mark_delivered(self, user_id: str, look_id: str) -> None:
-        self.delivered.setdefault(user_id, []).append(look_id)
+    # --- group voting ---
+    def remember_vote_message(self, message_id: str, job_id: str, look_id: str) -> None:
+        self.vote_messages[message_id] = (job_id, look_id)
 
-    def last_delivered_look(self, user_id: str) -> Look | None:
-        ids = self.delivered.get(user_id) or []
-        return self.find_look(user_id, ids[-1]) if ids else None
+    def record_vote(self, message_id: str, voter: str) -> bool:
+        """One vote per person per session; a new heart moves their vote. False if not a look."""
+        target = self.vote_messages.get(message_id)
+        if target is None:
+            return False
+        job_id, look_id = target
+        self.votes.setdefault(job_id, {})[voter] = look_id
+        return True
+
+    def tally(self, job_id: str) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for look_id in self.votes.get(job_id, {}).values():
+            counts[look_id] = counts.get(look_id, 0) + 1
+        return counts
+
+    def job_by_id(self, job_id: str) -> Job | None:
+        entry = self.jobs.get(job_id)
+        return entry[1] if entry else None
+
+    # --- conversations ---
+    def conversation(
+        self, chat_id: str, user_id: str, phone: str | None = None, is_group: bool = False
+    ) -> Conversation:
+        key = f"{chat_id}:{phone}" if is_group else chat_id
+        if key not in self.conversations:
+            self.conversations[key] = Conversation(key, chat_id, user_id, is_group)
+        return self.conversations[key]
+
+    def conversation_for_job(self, job_id: str) -> Conversation | None:
+        return next((c for c in self.conversations.values() if c.job_id == job_id), None)
+
+    # --- group conversation window ---
+    def engage(self, chat_id: str, who: str, seconds: float, now: float | None = None) -> None:
+        self.engaged_until[(chat_id, who)] = (now or time.monotonic()) + seconds
+
+    def is_engaged(self, chat_id: str, who: str, now: float | None = None) -> bool:
+        return self.engaged_until.get((chat_id, who), 0.0) > (now or time.monotonic())
 
     # --- webhook de-duplication ---
     def mark_event_processed(self, event_id: str) -> bool:

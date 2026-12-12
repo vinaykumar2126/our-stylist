@@ -47,6 +47,24 @@ export function sanitizeExternalUrl(rawUrl: string): string | null {
 }
 
 /**
+ * Validates image URLs from the API (try-on photos) before rendering <img src>.
+ * Allows https:, plus http: only for a local development backend; blocks everything else
+ * (javascript:, data:, mock:// placeholders...).
+ */
+export function sanitizeImageUrl(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === "https:") return parsed.toString();
+    const isLocal = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+    if (parsed.protocol === "http:" && isLocal) return parsed.toString();
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Validates photo upload files client-side before sending multipart/form-data to POST /api/photo.
  * Mirrors docs/API.md error codes 413 / 415.
  */

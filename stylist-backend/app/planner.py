@@ -14,7 +14,9 @@ from pydantic import BaseModel
 from app.products.base import CatalogProduct, ProductQuery, ProductSource
 
 _BUDGET = re.compile(
-    r"(?:under|below|less than|max|budget)?\s*\$\s?(\d{2,5})|(\d{2,5})\s*(?:dollars|usd|bucks)",
+    r"\$\s?(\d{2,5})"  # $100
+    r"|(\d{2,5})\s*(?:dollars|usd|bucks)\b"  # 100 dollars
+    r"|\b(?:under|below|less than|max|budget(?: of| is)?)\s+(\d{2,5})\b",  # under 100
     re.I,
 )
 
@@ -29,7 +31,7 @@ def parse_budget_cents(text: str) -> int | None:
     match = _BUDGET.search(text)
     if not match:
         return None
-    return int(match.group(1) or match.group(2)) * 100
+    return int(match.group(1) or match.group(2) or match.group(3)) * 100
 
 
 class StylistPlanner(Protocol):
@@ -47,7 +49,11 @@ class RuleBasedPlanner:
         self.max_looks = max_looks
 
     async def plan(self, request: str, products: ProductSource) -> list[OutfitPlan]:
-        budget = parse_budget_cents(request)
+        return self.plan_sync(request, products, parse_budget_cents(request))
+
+    def plan_sync(
+        self, request: str, products: ProductSource, budget: int | None
+    ) -> list[OutfitPlan]:
 
         def pick(categories: list) -> list[CatalogProduct]:
             q = ProductQuery(text=request, max_price_cents=budget, categories=categories, limit=6)

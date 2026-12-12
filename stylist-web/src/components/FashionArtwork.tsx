@@ -1,17 +1,72 @@
-import React from "react";
-import type { LookIllustrationVariant } from "../types/api";
+import React, { useState } from "react";
+import { sanitizeImageUrl } from "../lib/security";
+import type { LookIllustrationVariant, TryOn } from "../types/api";
 
 interface LookArtworkProps {
   variant: LookIllustrationVariant;
   mode: "tryon" | "scene";
   customPhotoUrl?: string | null;
+  /** The look's try-on result from the API; a ready photo replaces the illustration. */
+  tryon?: TryOn;
+  title?: string;
 }
+
+const TRYON_STATUS_LABEL: Partial<Record<TryOn["status"], string>> = {
+  pending: "Creating your try-on…",
+  skipped: "Add a full-body photo to see yourself in this look",
+  failed: "Try-on unavailable for this look",
+};
+
+/** The real try-on photo when available; otherwise the illustration with a status note. */
+export const LookArtwork: React.FC<LookArtworkProps> = (props) => {
+  const { mode, tryon, title } = props;
+  const [photoBroken, setPhotoBroken] = useState(false);
+  const photoUrl = tryon?.status === "ready" ? sanitizeImageUrl(tryon.image_url) : null;
+
+  if (mode === "tryon" && photoUrl && !photoBroken) {
+    return (
+      <img
+        className="tryon-photo"
+        src={photoUrl}
+        alt={title ? `You wearing ${title}` : "Your virtual try-on"}
+        loading="lazy"
+        onError={() => setPhotoBroken(true)}
+      />
+    );
+  }
+
+  // No look-specific try-on (e.g. the onboarding preview): show the user's own saved photo.
+  // Look cards always pass `tryon`, so a card never passes off the plain photo as a try-on.
+  const ownPhotoUrl = !tryon && mode === "tryon" ? sanitizeImageUrl(props.customPhotoUrl) : null;
+  if (ownPhotoUrl && !photoBroken) {
+    return (
+      <img
+        className="tryon-photo"
+        src={ownPhotoUrl}
+        alt="Your full-body photo"
+        onError={() => setPhotoBroken(true)}
+      />
+    );
+  }
+
+  const status = mode === "tryon" && tryon ? TRYON_STATUS_LABEL[tryon.status] : undefined;
+  return (
+    <>
+      <IllustratedLook {...props} />
+      {status && (
+        <div className={`tryon-status ${tryon?.status === "pending" ? "is-pending" : ""}`}>
+          {status}
+        </div>
+      )}
+    </>
+  );
+};
 
 /**
  * Editorial SVG lookbook illustration for mock mode so zero real-person photos
  * or unverified external image CDNs are required.
  */
-export const LookArtwork: React.FC<LookArtworkProps> = ({
+const IllustratedLook: React.FC<LookArtworkProps> = ({
   variant,
   mode,
   customPhotoUrl,
