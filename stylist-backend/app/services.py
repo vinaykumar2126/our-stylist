@@ -18,8 +18,8 @@ class PhotoError(Exception):
         super().__init__(message)
 
 
-async def store_photo(state, record: UserRecord, raw: bytes) -> None:
-    """Normalize (rotate, strip metadata, resize) and store the user's full-body photo."""
+async def ingest_image(state, raw: bytes) -> tuple[bytes, str]:
+    """Normalize any incoming photo (rotate, strip metadata, resize). Returns (bytes, ext)."""
     if len(raw) > MAX_PHOTO_BYTES:
         raise PhotoError("photo_too_large", "Photo must be 25 MB or smaller.", 413)
     try:
@@ -28,8 +28,13 @@ async def store_photo(state, record: UserRecord, raw: bytes) -> None:
         raise PhotoError(
             "invalid_image", "We couldn't read that image. Please try a JPEG or PNG photo.", 415
         ) from e
+    return data, "jpg" if mime == "image/jpeg" else "png"
+
+
+async def store_photo(state, record: UserRecord, raw: bytes) -> None:
+    """Normalize and store the user's full-body photo (replacing the previous one)."""
+    data, ext = await ingest_image(state, raw)
     # TODO(photo check): reject non-full-body photos (422 photo_not_usable) with a vision model.
-    ext = "jpg" if mime == "image/jpeg" else "png"
     key = f"photos/{record.user.id}/{uuid.uuid4().hex}.{ext}"
     state.storage.save(key, data)
     if record.photo_key:

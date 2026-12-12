@@ -103,6 +103,23 @@ _NUMBER_WORDS = {
 _ALL = re.compile(r"\b(all|everything|every one|all of them|each|both)\b", re.I)
 _NUMBERS = re.compile(r"\b(?:#)?([1-9])\b|\b(" + "|".join(_NUMBER_WORDS) + r")\b", re.I)
 
+# Roast My Closet (checked before the cart rules: "add to closet" is not "add to cart").
+_ADD_CLOSET = re.compile(r"\b(add|put|save|upload)\b.*\b(closet|wardrobe)\b|^closet mode\b")
+_CLOSET_DONE = re.compile(r"^(done|all done|i'?m done|that'?s (all|it)|finished|no more)\b")
+_SHOW_CLOSET = re.compile(
+    r"\b(my|show( me)?( my)?|what'?s in my|see my) (closet|wardrobe)\b|^(closet|wardrobe)$"
+)
+_REMOVE_CLOSET = re.compile(r"\b(remove|delete|take out)\b.*\b(closet|wardrobe|item|piece)\b")
+_MIX = re.compile(
+    r"\bmix\s*(and|&|n|'n')?\s*match\b|\bfrom (my|our) (closet|wardrobe|own clothes|clothes)\b"
+    r"|\bstyle (my )?(closet|wardrobe)\b|\bwith what i (have|own)\b|\bclothes i (have|own)\b"
+)
+_ROAST = re.compile(
+    r"\broast\b|\brate (my|this) (outfit|look|fit)\b|\bjudge (my|this) (outfit|fit)\b"
+    r"|\bhow do i look\b|\bhow'?s (my|this) (outfit|fit)\b"
+)
+ITEM_IS = re.compile(r"^(?:item|piece|#)\s*([1-9]\d?)\s*(?:is|=)\s*(?:an?\s+)?(.+)$", re.I)
+
 _START_OVER = re.compile(r"^(start over|restart|reset|start again|new (look|occasion|request))\b")
 _DELETE_PHOTO = re.compile(r"\bdelete\s+(my\s+)?photo\b")
 _HELP = re.compile(r"^(help|what can you do|how does (this|it) work)\b")
@@ -190,8 +207,9 @@ def _find_style(text: str) -> str | None:
 
 
 def understand(text: str, phase: str) -> Intent:
-    """Kinds: greet, help, start_over, delete_photo, cart, add_to_cart, scene, links, results,
-    try, pick, skip, occasion, details, unknown."""
+    """Kinds: greet, help, start_over, delete_photo, roast, mix, add_to_closet,
+    remove_from_closet, show_closet, label, closet_done, cart, add_to_cart, scene, links,
+    results, try, pick, skip, occasion, details, unknown."""
     raw = text.strip()
     t = raw.lower().strip(" !.?")
     numbers, every = parse_numbers(t)
@@ -207,6 +225,21 @@ def understand(text: str, phase: str) -> Intent:
         return Intent("start_over", **base)
     if _DELETE_PHOTO.search(t):
         return Intent("delete_photo", **base)
+    if _ROAST.search(t):
+        return Intent("roast", **base, occasion=_find_occasion(t))
+    # Commands that mention the closet come before "mix" ("remove 2 from my closet").
+    if _REMOVE_CLOSET.search(t):
+        return Intent("remove_from_closet", **base)
+    if _ADD_CLOSET.search(t):
+        return Intent("add_to_closet", **base)
+    if _MIX.search(t):
+        return Intent("mix", **base, occasion=_find_occasion(t))
+    if _SHOW_CLOSET.search(t):
+        return Intent("show_closet", **base)
+    if ITEM_IS.match(t):
+        return Intent("label", **base)
+    if _CLOSET_DONE.search(t):
+        return Intent("closet_done", **base)
     if _SCENE.search(t):
         return Intent("scene", **base)
     if _ADD_TO_CART.search(t):
