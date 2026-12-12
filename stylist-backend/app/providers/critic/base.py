@@ -4,7 +4,7 @@ The model returns only a CriticJudgment (sub-scores, words, fidelity checks).
 The weighted total is computed here in code, never by the model (brief 5.3).
 """
 
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -46,6 +46,9 @@ class CriticRequest(BaseModel):
     items: list[str] = Field(min_length=1, description='e.g. "Cable-knit crewneck sweater, cream"')
     original_photo: str | None = Field(
         default=None, description="The user's original photo; enables the fidelity checks"
+    )
+    tone: Literal["standard", "roast"] = Field(
+        default="standard", description='"roast": playful, witty and kind (Roast My Closet)'
     )
 
 
