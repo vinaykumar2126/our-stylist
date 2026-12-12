@@ -8,6 +8,8 @@ import yaml
 from pydantic import BaseModel, Field
 
 from app.images import ImagePolicy
+from app.providers.closet.base import ClosetProvider
+from app.providers.closet.registry import build_closet
 from app.providers.critic.base import CriticProvider
 from app.providers.critic.registry import build_critic
 from app.providers.router import ProviderSlot
@@ -42,6 +44,7 @@ class ProviderChain(BaseModel):
 class Config(BaseModel):
     tryon: ProviderChain
     critic: ProviderChain
+    closet: ProviderChain
     images: ImagePolicy = Field(default_factory=ImagePolicy)
 
 
@@ -64,4 +67,13 @@ def critic_slots() -> list[ProviderSlot[CriticProvider]]:
     return [
         ProviderSlot(build_critic(e.name, **e.settings), e.timeout_s)
         for e in load_config().critic.ordered("CRITIC_PROVIDERS")
+    ]
+
+
+@lru_cache
+def closet_slots() -> list[ProviderSlot[ClosetProvider]]:
+    """Closet chain (tagging + mix & match) in configured order (override: CLOSET_PROVIDERS)."""
+    return [
+        ProviderSlot(build_closet(e.name, **e.settings), e.timeout_s)
+        for e in load_config().closet.ordered("CLOSET_PROVIDERS")
     ]

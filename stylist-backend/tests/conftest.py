@@ -7,6 +7,7 @@ from app.api.deps import AppState
 from app.images import ImagePolicy
 from app.main import create_app
 from app.products.catalog import JsonCatalog
+from app.providers.closet.fake import FakeCloset
 from app.providers.critic.fake import FakeCritic
 from app.providers.messaging.fake import FakeChannel
 from app.providers.router import ProviderSlot
@@ -23,7 +24,13 @@ def channel() -> FakeChannel:
 
 
 @pytest.fixture
-def linq_state(tmp_path, channel) -> AppState:
+def closet_provider() -> FakeCloset:
+    """Fake recognizer/stylist; tests queue the next recognition results on `.queue`."""
+    return FakeCloset()
+
+
+@pytest.fixture
+def linq_state(tmp_path, channel, closet_provider) -> AppState:
     """App state with Linq enabled and a garment photo for every catalog item."""
     settings = Settings(data_dir=tmp_path, linq_webhook_secret=SECRET)
     garment = tmp_path / "garment.png"
@@ -40,6 +47,7 @@ def linq_state(tmp_path, channel) -> AppState:
         critic_slots=[ProviderSlot(FakeCritic(), 5)],
         image_policy=ImagePolicy(),
         messaging=channel,
+        closet_slots=[ProviderSlot(closet_provider, 5)],
     )
 
 

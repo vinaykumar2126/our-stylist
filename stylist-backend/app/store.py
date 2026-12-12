@@ -9,7 +9,8 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
-from app.api.schemas import CartItem, Job, Look, User
+from app.api.schemas import CartItem, Job, Look, Mix, Roast, User
+from app.providers.closet.base import ItemTags
 
 
 @dataclass
@@ -36,10 +37,30 @@ class Conversation:
     job_id: str | None = None
     wanted: list[int] = field(default_factory=list)  # look numbers to try, waiting on a photo
     picked: list[int] = field(default_factory=list)  # favourite look numbers
+    # Roast My Closet
+    closet_until: float = 0.0  # while in the future, bare photos are closet pieces
+    awaiting_roast: bool = False  # "roast my outfit" came first; the next photo is roasted
+    roast_occasion: str | None = None
+    awaiting_label_id: str | None = None  # a piece we couldn't recognize; next text names it
+
+    def in_closet_mode(self) -> bool:
+        return self.closet_until > time.time()
 
     def reset(self) -> None:
         self.phase, self.occasion, self.budget_cents, self.style = "start", None, None, None
         self.asked_details, self.job_id, self.wanted, self.picked = False, None, [], []
+
+
+@dataclass
+class ClosetRecord:
+    """One piece of the user's own clothing (Roast My Closet)."""
+
+    id: str
+    user_id: str
+    image_key: str
+    status: str = "tagging"  # tagging -> ready | failed (then the user can describe it)
+    tags: ItemTags | None = None
+    added_at: float = field(default_factory=time.time)
 
 
 @dataclass
@@ -57,6 +78,9 @@ class InMemoryStore:
     conversations: dict[str, Conversation] = field(default_factory=dict)
     link_tokens: dict[str, tuple[str, float]] = field(default_factory=dict)  # token -> (user, exp)
     sessions: dict[str, str] = field(default_factory=dict)  # browser session token -> user
+    closets: dict[str, list[ClosetRecord]] = field(default_factory=dict)  # user -> pieces
+    mixes: dict[str, tuple[str, Mix]] = field(default_factory=dict)  # id -> (user, result)
+    roasts: dict[str, tuple[str, Roast]] = field(default_factory=dict)  # id -> (user, result)
 
     # --- users ---
     def get_or_create_user(self, user_id: str) -> UserRecord:
@@ -145,6 +169,11 @@ class InMemoryStore:
 
     def conversation_for_job(self, job_id: str) -> Conversation | None:
         return next((c for c in self.conversations.values() if c.job_id == job_id), None)
+
+    # --- closet ---
+    def closet(self, user_id: str) -> list[ClosetRecord]:
+        """The user's pieces, in the order they were added (numbered from 1 in chat)."""
+        return self.closets.setdefault(user_id, [])
 
     # --- linking iMessage to the website ---
     def create_link_token(self, user_id: str, ttl_s: float = 7 * 24 * 3600) -> str:

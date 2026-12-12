@@ -13,6 +13,7 @@ hearts are votes and "Stylist results" makes the winner the pick.
 import logging
 
 from app.api.schemas import Job, Look, Money
+from app.conversation.closet_flow import ClosetSteps
 from app.conversation.intents import Intent, understand
 from app.jobs import finish_looks, plan_outfits, scene_look, scene_slots, start_job
 from app.providers.errors import ProviderError
@@ -37,7 +38,10 @@ HELP = (
     "2. I suggest 3 outfits\n"
     '3. Send a full-body photo and say which to try ("1 and 3" or "all")\n'
     '4. Pick your favourite for buy links, "add to cart", or "show me at the party"\n'
-    'Anytime: "start over", "my cart", "delete my photo".'
+    "\nYour own clothes:\n"
+    '• "add to closet" + a photo of each piece, then "mix and match for a dinner date"\n'
+    '• "roast my outfit" + a photo of what you\'re wearing\n'
+    'Anytime: "start over", "my cart", "my closet", "delete my photo".'
 )
 
 
@@ -46,7 +50,7 @@ def money(m: Money | int) -> str:
     return f"${cents / 100:,.2f}"
 
 
-class Flow:
+class Flow(ClosetSteps):
     """One incoming message, handled in the context of its conversation."""
 
     def __init__(self, state, convo: Conversation, record: UserRecord):
@@ -58,9 +62,15 @@ class Flow:
 
     async def handle(self, text: str, photo_part: dict | None = None, quiet: bool = False) -> None:
         """`quiet=True` (group follow-ups not addressed by name): ignore anything unclear."""
-        if photo_part is not None and not await self._save_photo(photo_part):
-            return
         intent = understand(text, self.convo.phase)
+        if photo_part is not None:
+            # What is this photo? A closet piece, an outfit to roast, or the try-on photo.
+            if await self.route_closet_photo(intent, photo_part, text):
+                return
+            if not await self._save_photo(photo_part):
+                return
+        elif await self.maybe_label(intent, text):
+            return  # the user named a closet piece
         if quiet and intent.kind in ("unknown", "greet") and photo_part is None:
             return
         handler = getattr(self, f"_on_{intent.kind}")
@@ -440,15 +450,22 @@ class Flow:
             f'"show me at the {self.convo.occasion or "event"}", or "start over".'
         )
 
-    async def _save_photo(self, part: dict) -> bool:
+    async def download(self, part: dict) -> bytes | None:
         try:
-            raw = await self.channel.download(part.get("url", ""), MAX_PHOTO_BYTES + 1)
+            return await self.channel.download(part.get("url", ""), MAX_PHOTO_BYTES + 1)
+        except ProviderError:
+            await self.say("I couldn't download that photo. Could you send it again?")
+            return None
+
+    async def _save_photo(self, part: dict) -> bool:
+        raw = await self.download(part)
+        if raw is None:
+            return False
+        try:
             await store_photo(self.state, self.record, raw)
             return True
         except PhotoError as e:
             await self.say(e.message)
-        except ProviderError:
-            await self.say("I couldn't download that photo. Could you send it again?")
         return False
 
 

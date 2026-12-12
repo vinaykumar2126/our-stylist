@@ -41,8 +41,25 @@ Fidelity checks (only when an ORIGINAL photo is provided, otherwise answer false
 Reply with JSON only, matching the given schema."""
 
 
+ROAST_ADDENDUM = """
+
+ROAST MODE: this is the person's OWN outfit (not a try-on), shared for a playful roast.
+- Make `reason` a witty, affectionate roast of the CLOTHES ONLY: teasing, never mean, never
+  about the person. Think a funny friend with great taste, not an insult comic.
+- Keep the scores honest; `one_fix` is a genuinely useful swap."""
+
+
+def system_prompt(tone: str = "standard") -> str:
+    return SYSTEM_PROMPT + (ROAST_ADDENDUM if tone == "roast" else "")
+
+
 def user_text(req: CriticRequest) -> str:
     items = "\n".join(f"- {item}" for item in req.items)
+    if req.tone == "roast":
+        return (
+            f"Occasion: {req.occasion}\n\nThe image shows the person wearing their own outfit. "
+            "Roast the clothes (kindly). No original photo, so both fidelity checks are false."
+        )
     images = (
         "Image 1 is the ORIGINAL photo of the person. Image 2 is the TRY-ON showing the outfit."
         if req.original_photo
@@ -89,9 +106,14 @@ _PERSON_WORDS = re.compile(
 )
 
 
-def mentions_person(judgment: CriticJudgment) -> str | None:
-    """Return the offending word if the critique talks about the person, else None."""
-    for text in (judgment.reason, judgment.one_fix):
+def mentions_person_text(*texts: str) -> str | None:
+    """Return the offending word if any text talks about the person, else None."""
+    for text in texts:
         if match := _PERSON_WORDS.search(text):
             return match.group(0)
     return None
+
+
+def mentions_person(judgment: CriticJudgment) -> str | None:
+    """Return the offending word if the critique talks about the person, else None."""
+    return mentions_person_text(judgment.reason, judgment.one_fix)

@@ -47,3 +47,21 @@ critic:
         temperature: null    # reasoning model: docs don't confirm temperature; use effort instead
         params: { reasoning_effort: low }
         prices: { input: 0.10, output: 0.50 }
+
+# Roast My Closet: recognizing clothing photos + mixing the user's own pieces.
+# Same models as the Critic (vision + strict JSON). Override: CLOSET_PROVIDERS=openai
+closet:
+  providers:
+    - name: nebius
+      timeout_s: 60          # reasoning models: allow thinking time
+      settings:
+        model: thinkingmachines/Inkling-2-Small
+        temperature: 0.2
+        prices: { input: 0.30, output: 1.00 }
+    - name: openai
+      timeout_s: 45
+      settings:
+        model: gpt-6-luna
+        temperature: null
+        params: { reasoning_effort: low }
+        prices: { input: 0.10, output: 0.50 }

@@ -10,10 +10,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from app.api.closet_routes import router as closet_router
 from app.api.deps import AppState
 from app.api.errors import install_error_handlers
 from app.api.routes import router
-from app.config import critic_slots, load_config, tryon_slots
+from app.config import closet_slots, critic_slots, load_config, tryon_slots
 from app.products.catalog import JsonCatalog
 from app.providers.messaging.linq import LinqChannel
 from app.settings import BACKEND_ROOT, Settings, get_settings
@@ -36,6 +37,7 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
         tryon_slots=tryon_slots(),
         critic_slots=critic_slots(),
         image_policy=load_config().images,
+        closet_slots=closet_slots(),
         messaging=(
             LinqChannel(settings.linq_api_key, settings.linq_base_url)
             if settings.linq_api_key
@@ -55,6 +57,7 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
     )
     install_error_handlers(app)
     app.include_router(router)
+    app.include_router(closet_router)
     app.include_router(webhooks_router)
     if isinstance(state.storage, LocalStorage):
         # DEV ONLY: serves stored photos/try-ons at /files/<key> (see app/storage.py).

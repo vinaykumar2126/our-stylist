@@ -68,6 +68,7 @@ Every error has the same shape, with a `message` that is safe to show to the use
 | 422 | `photo_not_usable` | No person, several people, too close, or cropped. `message` says how to retake. |
 | 500 | `internal_error` | Our bug. Show `message` and let the user retry. |
 | 503 | `provider_unavailable` | An AI service is down. Show `message` and let the user retry. |
+| 422 | `closet_incomplete` | Mix & match needs at least a top and a bottom (or a dress) in the closet |
 
 Clients should branch on `code`, never on `message` text (messages may be reworded).
 
@@ -90,6 +91,14 @@ Clients should branch on `code`, never on `message` text (messages may be reword
 | `GET /api/cart` | Yes | Cart, grouped by store, with totals |
 | `POST /api/cart` | Yes | Add one product |
 | `DELETE /api/cart/{id}` | Yes | Remove one cart item |
+| `GET /api/closet` | Yes | Roast My Closet: the user's own pieces |
+| `POST /api/closet` | Yes | Add one piece (one photo = one piece) |
+| `PATCH /api/closet/{id}` | Yes | Correct a piece's name, category or colors |
+| `DELETE /api/closet/{id}` | Yes | Remove a piece |
+| `POST /api/closet/mix` | Yes | Start mix & match for an occasion (async) |
+| `GET /api/closet/mix/{id}` | Yes | Poll mix & match results |
+| `POST /api/roast` | Yes | Start a roast of an outfit photo (async) |
+| `GET /api/roast/{id}` | Yes | Poll the roast |
 
 ### `GET /health`
 ```json
@@ -245,6 +254,96 @@ Marks the look as saved (`"saved": true`) **and** adds each item to the cart, us
 
 ---
 
+### Roast My Closet (the user's own clothes)
+Same closet as iMessage ("add to closet", "mix and match for…", "roast my outfit").
+
+#### `GET /api/closet` → `{ "items": ClosetItem[] }`
+Oldest first (that's how iMessage numbers them).
+```json
+{
+  "items": [
+    {
+      "id": "3f2a9c1b7d4e",
+      "name": "White button-down shirt",
+      "category": "top",
+      "colors": ["white"],
+      "formality": "smart casual",
+      "image_url": "https://storage.example.com/signed/closet/3f2a.jpg?token=abc",
+      "status": "ready",
+      "added_at": "2026-12-12T09:10:00Z"
+    }
+  ]
+}
+```
+`status`: `tagging` (being recognized; poll `GET /api/closet` every 2 s) → `ready`, or `failed`
+(recognition didn't work: ask the user what it is and `PATCH` a `name`). While not `ready`,
+`name`, `category` and `formality` are `null` and `colors` is empty.
+
+#### `POST /api/closet` → `201 ClosetItem` (`status: "tagging"`)
+`multipart/form-data` with one field `photo`: **one piece per photo** (laid flat or on a hanger).
+Same file rules as `POST /api/photo` (`413`, `415`).
+
+#### `PATCH /api/closet/{id}` → `ClosetItem`
+Send only what changes. A `failed` piece needs a `name` we can understand ("black jeans") or a `category`.
+```json
+{ "name": "Black skinny jeans", "category": "bottom", "colors": ["black"] }
+```
+
+#### `DELETE /api/closet/{id}` → `204 No Content`
+
+#### `POST /api/closet/mix` → `202 { "mix_id": "..." }`
+```json
+{ "occasion": "dinner date" }
+```
+`422 closet_incomplete` if the closet lacks a top + bottom (or a dress). Then poll
+`GET /api/closet/mix/{id}` every 2 seconds until `status` is `done` or `failed` (typically 5–20 s):
+```json
+{
+  "id": "9b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
+  "status": "done",
+  "occasion": "dinner date",
+  "combos": [
+    {
+      "items": [
+        {
+          "id": "3f2a9c1b7d4e",
+          "name": "White button-down shirt",
+          "category": "top",
+          "colors": ["white"],
+          "formality": "smart casual",
+          "image_url": "https://storage.example.com/signed/closet/3f2a.jpg?token=abc",
+          "status": "ready",
+          "added_at": "2026-12-12T09:10:00Z"
+        }
+      ],
+      "reason": "The crisp white shirt with grey wool trousers feels polished yet relaxed.",
+      "score": 8.9,
+      "scores": { "occasion_fit": 9, "color_harmony": 9, "cohesion": 9, "practicality": 8, "polish": 9 }
+    }
+  ],
+  "message": null
+}
+```
+Combos only ever use the user's own pieces (no shopping). `score`/`scores` are `null` when simple
+rules (not the stylist model) picked the outfit; show it without a score.
+
+#### `POST /api/roast` → `202 { "roast_id": "..." }`
+`multipart/form-data`: `photo` (the user wearing the outfit) and optional `occasion` (text).
+Poll `GET /api/roast/{id}` until `done` or `failed`. The photo is **not kept** after the roast.
+```json
+{
+  "id": "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+  "status": "done",
+  "occasion": "office party",
+  "score": 6.2,
+  "scores": { "occasion_fit": 5, "color_harmony": 7, "cohesion": 6, "practicality": 7, "polish": 6 },
+  "reason": "Those sneakers are clearly heading to the gym after; the blazer didn't get the memo.",
+  "one_fix": "Swap the sneakers for brown loafers.",
+  "message": null
+}
+```
+The roast is playful but kind, and only ever about the clothes.
+
 ## 3. Not decided yet (don't build these until they're added here)
 
 - **Unsaving or removing a look**: add if a client needs it.
@@ -334,6 +433,44 @@ export type Cart = {
 };
 
 export type ApiError = { error: { code: string; message: string } };
+
+// Roast My Closet
+export type ClosetItem = {
+  id: string;
+  name: string | null;
+  category: Product["category"] | null;
+  colors: string[];
+  formality: "casual" | "smart casual" | "formal" | null;
+  image_url: string;
+  status: "tagging" | "ready" | "failed";
+  added_at: string;
+};
+
+export type Combo = {
+  items: ClosetItem[];
+  reason: string;
+  score: number | null;
+  scores: CriticScores | null;
+};
+
+export type Mix = {
+  id: string;
+  status: "working" | "done" | "failed";
+  occasion: string;
+  combos: Combo[];
+  message: string | null;
+};
+
+export type Roast = {
+  id: string;
+  status: "working" | "done" | "failed";
+  occasion: string | null;
+  score: number | null;
+  scores: CriticScores | null;
+  reason: string | null;
+  one_fix: string | null;
+  message: string | null;
+};
 
 // Display helper: never do math on decimal prices.
 export const formatMoney = (m: Money) =>
