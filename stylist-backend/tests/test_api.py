@@ -84,12 +84,20 @@ def test_errors_use_the_contract_shape(client):
     assert r.json()["error"]["code"] == "invalid_request"
 
 
-def test_cors_allows_the_frontend(client):
+@pytest.mark.parametrize(
+    ("origin", "allowed"),
+    [
+        ("http://localhost:5173", True),
+        ("http://127.0.0.1:5174", True),  # Vite picked another port: still fine in dev
+        ("https://evil.example.com", False),
+        ("http://localhost.evil.com:5173", False),  # look-alike host is not local
+    ],
+)
+def test_cors_allows_local_frontends_only(client, origin, allowed):
     r = client.options(
-        "/api/me",
-        headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "GET"},
+        "/api/me", headers={"Origin": origin, "Access-Control-Request-Method": "GET"}
     )
-    assert r.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert (r.headers.get("access-control-allow-origin") == origin) is allowed
 
 
 # --- photo --------------------------------------------------------------------

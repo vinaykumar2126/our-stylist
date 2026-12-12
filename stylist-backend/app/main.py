@@ -21,6 +21,9 @@ from app.storage import LocalStorage
 from app.store import InMemoryStore
 from app.webhooks import router as webhooks_router
 
+# Browser origins on this machine, any port (dev only). Anchored by Starlette (full match).
+LOCAL_ORIGIN = r"http://(localhost|127\.0\.0\.1)(:\d+)?"
+
 
 def create_app(settings: Settings | None = None, state: AppState | None = None) -> FastAPI:
     settings = settings or get_settings()
@@ -45,6 +48,8 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
+        # Dev only: a frontend on any local port (Vite moves to 5174+ when 5173 is busy).
+        allow_origin_regex=LOCAL_ORIGIN if settings.auth_mode == "dev" else None,
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "Cache-Control"],
     )
