@@ -15,9 +15,11 @@ from app.api.errors import install_error_handlers
 from app.api.routes import router
 from app.config import critic_slots, load_config, tryon_slots
 from app.products.catalog import JsonCatalog
+from app.providers.messaging.linq import LinqChannel
 from app.settings import BACKEND_ROOT, Settings, get_settings
 from app.storage import LocalStorage
 from app.store import InMemoryStore
+from app.webhooks import router as webhooks_router
 
 
 def create_app(settings: Settings | None = None, state: AppState | None = None) -> FastAPI:
@@ -31,6 +33,11 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
         tryon_slots=tryon_slots(),
         critic_slots=critic_slots(),
         image_policy=load_config().images,
+        messaging=(
+            LinqChannel(settings.linq_api_key, settings.linq_base_url)
+            if settings.linq_api_key
+            else None
+        ),
     )
 
     app = FastAPI(title="Stylist API", version="1.0", description="Contract: docs/API.md")
@@ -43,6 +50,7 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
     )
     install_error_handlers(app)
     app.include_router(router)
+    app.include_router(webhooks_router)
     if isinstance(state.storage, LocalStorage):
         # DEV ONLY: serves stored photos/try-ons at /files/<key> (see app/storage.py).
         app.mount("/files", StaticFiles(directory=state.storage.root), name="files")

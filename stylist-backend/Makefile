@@ -2,7 +2,7 @@
 # Each target prints the real command it runs, so you can learn it and run it by hand.
 
 .DEFAULT_GOAL := help
-.PHONY: help install test lint format check providers api web-live \
+.PHONY: help install test lint format check providers api web-live tunnel linq-register \
         compare compare-google compare-sunburst compare-flare compare-openai open \
         eval-critic eval-critic-nebius eval-critic-openai
 
@@ -42,6 +42,16 @@ api: ## Run the backend API on http://localhost:8000 (docs: /docs); reloads on c
 
 web-live: ## Run the frontend against the local backend (run `make api` in another terminal)
 	cd ../stylist-web && VITE_API_BASE_URL=http://localhost:8000 VITE_API_MODE=live npm run dev
+
+# --- iMessage (Linq) -------------------------------------------------------------
+
+tunnel: ## Public HTTPS URL for the local API (Linq webhooks + images). Needs cloudflared.
+	@command -v cloudflared >/dev/null || { echo "Install first: brew install cloudflared"; exit 1; }
+	cloudflared tunnel --url http://localhost:8000
+
+linq-register: ## Register the webhook with Linq: make linq-register URL=https://<tunnel>
+	@test -n "$(URL)" || { echo "Usage: make linq-register URL=https://<your-tunnel-url>"; exit 1; }
+	$(RUN) python scripts/linq_register_webhook.py $(URL)
 
 # --- Try-on comparisons (call real APIs and cost money; asks before running) ---
 
