@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Loader2, Sparkles, X } from "lucide-react";
 import { stylistApi } from "../lib/api";
+import { sanitizeImageUrl } from "../lib/security";
 import { formatMoney, type Job } from "../types/api";
 
 interface NewLookModalProps {
@@ -174,7 +175,14 @@ export const NewLookModal: React.FC<NewLookModalProps> = ({
                       gap: 10,
                     }}
                   >
-                    <div>
+                    {look.tryon.status === "ready" && sanitizeImageUrl(look.tryon.image_url) && (
+                      <img
+                        className="tryon-thumb"
+                        src={sanitizeImageUrl(look.tryon.image_url) ?? undefined}
+                        alt={`You wearing ${look.title}`}
+                      />
+                    )}
+                    <div style={{ flex: 1 }}>
                       <div style={{ fontSize: 13, fontWeight: 700 }}>{look.title}</div>
                       <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
                         {formatMoney(look.total)} • Try-on: {look.tryon.status} • Critic:{" "}
