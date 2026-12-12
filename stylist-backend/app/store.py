@@ -9,7 +9,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
-from app.api.schemas import CartItem, Job, Look, User
+from app.api.schemas import CartItem, Job, Look, Mix, Roast, User
 from app.providers.closet.base import ItemTags
 
 
@@ -79,6 +79,8 @@ class InMemoryStore:
     link_tokens: dict[str, tuple[str, float]] = field(default_factory=dict)  # token -> (user, exp)
     sessions: dict[str, str] = field(default_factory=dict)  # browser session token -> user
     closets: dict[str, list[ClosetRecord]] = field(default_factory=dict)  # user -> pieces
+    mixes: dict[str, tuple[str, Mix]] = field(default_factory=dict)  # id -> (user, result)
+    roasts: dict[str, tuple[str, Roast]] = field(default_factory=dict)  # id -> (user, result)
 
     # --- users ---
     def get_or_create_user(self, user_id: str) -> UserRecord:

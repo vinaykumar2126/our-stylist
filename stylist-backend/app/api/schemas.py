@@ -151,3 +151,65 @@ class Health(BaseModel):
     status: Literal["ok"] = "ok"
     tryon: list[str]
     critic: list[str]
+
+
+# --- Roast My Closet --------------------------------------------------------------------------
+
+
+class ClosetItemOut(BaseModel):
+    id: str
+    name: str | None = None  # null until recognized (or named by the user)
+    category: Category | None = None
+    colors: list[str] = Field(default_factory=list)
+    formality: Literal["casual", "smart casual", "formal"] | None = None
+    image_url: str
+    status: Literal["tagging", "ready", "failed"]
+    added_at: datetime
+
+
+class ClosetList(BaseModel):
+    items: list[ClosetItemOut]
+
+
+class ClosetItemPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    category: Category | None = None
+    colors: list[str] | None = Field(default=None, min_length=1, max_length=4)
+
+
+class MixRequest(BaseModel):
+    occasion: str = Field(min_length=1, max_length=200)
+
+
+class MixAccepted(BaseModel):
+    mix_id: str
+
+
+class ComboOut(BaseModel):
+    items: list[ClosetItemOut]
+    reason: str
+    score: float | None = None  # null when simple rules (not the stylist model) picked it
+    scores: CriticScoresOut | None = None
+
+
+class Mix(BaseModel):
+    id: str
+    status: Literal["working", "done", "failed"] = "working"
+    occasion: str
+    combos: list[ComboOut] = Field(default_factory=list)
+    message: str | None = None
+
+
+class RoastAccepted(BaseModel):
+    roast_id: str
+
+
+class Roast(BaseModel):
+    id: str
+    status: Literal["working", "done", "failed"] = "working"
+    occasion: str | None = None
+    score: float | None = None
+    scores: CriticScoresOut | None = None
+    reason: str | None = None
+    one_fix: str | None = None
+    message: str | None = None

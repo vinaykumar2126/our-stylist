@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from app.api.closet_routes import router as closet_router
 from app.api.deps import AppState
 from app.api.errors import install_error_handlers
 from app.api.routes import router
@@ -56,6 +57,7 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
     )
     install_error_handlers(app)
     app.include_router(router)
+    app.include_router(closet_router)
     app.include_router(webhooks_router)
     if isinstance(state.storage, LocalStorage):
         # DEV ONLY: serves stored photos/try-ons at /files/<key> (see app/storage.py).
