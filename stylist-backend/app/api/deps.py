@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 from fastapi import Request
 
+from app.api.errors import ApiError
 from app.images import ImagePolicy
 from app.products.base import ProductSource
 from app.providers.critic.base import CriticProvider
@@ -44,10 +45,19 @@ def get_state(request: Request) -> AppState:
 
 
 def current_user(request: Request) -> UserRecord:
-    """Who is calling. Dev mode: always the local dev user.
+    """Who is calling.
 
-    TODO(auth): verify the Supabase access token from `Authorization: Bearer <token>` and map
-    its user id here; nothing else in the API needs to change.
+    `Authorization: Bearer <session token>` (from an iMessage link, POST /api/session) -> that
+    user, so the website shows the same photo, looks and cart as their iMessage chat.
+    No token (dev mode) -> the local dev user. Unknown/expired token -> 401.
+
+    TODO(auth): also accept Supabase access tokens here; nothing else in the API changes.
     """
     state = get_state(request)
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        record = state.store.user_for_session(auth[7:].strip())
+        if record is None:
+            raise ApiError(401, "unauthorized", "Your session has expired. Open your latest link.")
+        return record
     return state.store.get_or_create_user(DEV_USER_ID)

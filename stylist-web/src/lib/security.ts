@@ -91,13 +91,16 @@ export function validatePhotoFile(file: File): ApiError | null {
   return null;
 }
 
+const SESSION_KEY = "stylist.session";
+
 /**
- * Keeps any live Bearer token strictly in memory (never localStorage or sessionStorage).
- * TODO(security): When connecting Supabase Auth in production, prefer an HttpOnly SameSite=Lax
- * BFF session cookie or short-lived in-memory token refreshed via secure auth endpoint.
+ * Holds the Bearer session token from an iMessage "see your cart" link (POST /api/session).
+ * Kept in sessionStorage so a refresh keeps you signed in; it's scoped to this tab and cleared
+ * when the tab closes (never localStorage). Dev-stage auth: Supabase Auth replaces this later.
+ * TODO(security): in production prefer an HttpOnly SameSite=Lax session cookie.
  */
-class InMemorySessionStore {
-  private accessToken: string | null = null;
+class TabSessionStore {
+  private accessToken: string | null = readStoredToken();
 
   getToken(): string | null {
     return this.accessToken;
@@ -105,14 +108,28 @@ class InMemorySessionStore {
 
   setToken(token: string | null): void {
     this.accessToken = token;
+    try {
+      if (token) window.sessionStorage.setItem(SESSION_KEY, token);
+      else window.sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+      // Storage can be unavailable (private mode): the token still works for this page view.
+    }
   }
 
   clear(): void {
-    this.accessToken = null;
+    this.setToken(null);
   }
 }
 
-export const sessionStore = new InMemorySessionStore();
+function readStoredToken(): string | null {
+  try {
+    return window.sessionStorage.getItem(SESSION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export const sessionStore = new TabSessionStore();
 
 export class StylistApiError extends Error {
   readonly code: string;
