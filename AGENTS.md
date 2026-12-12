@@ -9,6 +9,7 @@ models must match it exactly; change it only via a PR that both frontend and bac
 - Install: `make install` (= `uv sync`)
 - Lint + tests, same as CI: `make check` (must pass before opening a PR)
 - Auto-fix style: `make format`
+- Run the API: `make api` (http://localhost:8000/docs); frontend against it: `make web-live`
 - Never run `make compare*` or `make eval-critic*` in tests or CI: those call real, paid APIs.
 
 ## Hard rules

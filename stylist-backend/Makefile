@@ -2,7 +2,7 @@
 # Each target prints the real command it runs, so you can learn it and run it by hand.
 
 .DEFAULT_GOAL := help
-.PHONY: help install test lint format check providers \
+.PHONY: help install test lint format check providers api web-live \
         compare compare-google compare-sunburst compare-flare compare-openai open \
         eval-critic eval-critic-nebius eval-critic-openai
 
@@ -34,6 +34,14 @@ format: ## Auto-fix code style
 	$(RUN) ruff check --fix . && $(RUN) ruff format .
 
 check: lint test ## Everything CI runs: lint + tests (do this before a PR)
+
+# --- Run the app --------------------------------------------------------------
+
+api: ## Run the backend API on http://localhost:8000 (docs: /docs); reloads on code changes
+	$(RUN) uvicorn app.main:build --factory --reload --port 8000
+
+web-live: ## Run the frontend against the local backend (run `make api` in another terminal)
+	cd ../stylist-web && VITE_API_BASE_URL=http://localhost:8000 VITE_API_MODE=live npm run dev
 
 # --- Try-on comparisons (call real APIs and cost money; asks before running) ---
 

@@ -9,4 +9,5 @@ Backend routes and Pydantic models must match it; contract changes go through a 
 - Install: `make install` (= `uv sync`)
 - Lint + tests, same as CI: `make check`
 - Auto-fix style: `make format`
+- Run the API: `make api` (http://localhost:8000/docs); frontend against it: `make web-live`
 - Try-on comparison: `make compare` / `make compare-google` / `make compare-openai` (real APIs, cost money)
