@@ -17,6 +17,7 @@ unless the org has Zero Data Retention. Re-check before launch.
 """
 
 import base64
+import os
 import time
 from pathlib import Path
 
@@ -63,9 +64,16 @@ class OpenAIImageTryOn:
     @property
     def client(self) -> openai.AsyncOpenAI:
         if self._client is None:
+            if not self.available:
+                raise ProviderError(self.name, "OPENAI_API_KEY is not set")
             # Our router handles timeouts and fallback, so keep SDK retries low.
             self._client = openai.AsyncOpenAI(max_retries=1)  # reads OPENAI_API_KEY
         return self._client
+
+    @property
+    def available(self) -> bool:
+        """Configured to run (has an API key). Lets callers skip it instead of failing."""
+        return self._client is not None or bool(os.environ.get("OPENAI_API_KEY"))
 
     async def run(self, req: TryOnRequest) -> TryOnResult:
         started = time.perf_counter()

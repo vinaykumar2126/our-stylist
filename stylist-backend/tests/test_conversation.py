@@ -81,7 +81,17 @@ def test_target_conversation_step_by_step(linq_client, channel, linq_state):
     job = linq_state.store.latest_job(user_id)
     assert len(linq_state.store.cart_items(user_id)) == len(job.looks[2].items)
 
-    assert "coming soon" in ask(linq_client, channel, "show me at the christmas party")
+    ask(
+        linq_client,
+        channel,
+        "show me at the christmas party",
+        until=lambda t: "Creating your christmas party photo" in t,
+    )
+    wait_until(
+        lambda: any("at your christmas party" in (m.get("text") or "") for m in channel.sent)
+    )
+    scene = [m for m in channel.sent if "at your christmas party" in (m.get("text") or "")][0]
+    assert scene["image"] and "/files/scene/" in scene["image"], "event photo of look 3"
 
 
 def test_details_asked_only_once_and_skip_works(linq_client, channel):
@@ -268,3 +278,50 @@ def test_group_cart_link_goes_to_the_private_chat(linq_client, channel):
     group_ask(linq_client, channel, "Stylist add 1 to cart", until=lambda t: "privately" in t)
     assert not any("?link=" in t for t in texts(channel, GROUP))
     wait_until(lambda: any("?link=" in t for t in texts(channel, CHAT)))
+
+
+# --- "show me at the event" -------------------------------------------------------------------
+
+
+class NoSceneTryOn:
+    """Like Google VTO: dresses you, but can't place you in a scene."""
+
+    name = "no_scene"
+    capabilities = frozenset({"multi_garment"})
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def run(self, req):
+        return await self.inner.run(req)
+
+
+def test_event_photo_is_coming_soon_without_a_scene_provider(linq_client, channel, linq_state):
+    from app.providers.router import ProviderSlot
+    from app.providers.tryon.fake import FakeTryOn
+
+    linq_state.tryon_slots = [ProviderSlot(NoSceneTryOn(FakeTryOn()), 5)]
+    ask(linq_client, channel, photo=True)
+    ask(linq_client, channel, "office day under $200")
+    ask(linq_client, channel, "1", until=tryons_done)
+    assert "coming soon" in ask(linq_client, channel, "show me at the office")
+
+
+def test_event_photo_needs_a_photo_and_a_look(linq_client, channel):
+    ask(linq_client, channel, "office day under $200")
+    assert "Send me a full-body photo first" in ask(linq_client, channel, "show me at the office")
+    ask(linq_client, channel, photo=True)
+    ask(linq_client, channel, "all", until=tryons_done)
+    assert "Which look should I show" in ask(linq_client, channel, "show me at the office")
+
+
+def test_event_photos_are_capped_at_two(linq_client, channel):
+    ask(linq_client, channel, photo=True)
+    ask(linq_client, channel, "office day under $200")
+    ask(linq_client, channel, "all", until=tryons_done)
+    ask(linq_client, channel, "show me 1, 2 and 3 at the office", until=lambda t: "photos…" in t)
+    wait_until(
+        lambda: len([m for m in channel.sent if "at your office" in (m.get("text") or "")]) == 2
+    )
+    time.sleep(0.2)
+    assert len([m for m in channel.sent if "at your office" in (m.get("text") or "")]) == 2

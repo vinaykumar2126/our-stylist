@@ -126,6 +126,41 @@ async def finish_looks(
     job.status = "done"
 
 
+def scene_slots(state) -> list:
+    """Try-on providers that can put the person in a scene AND are configured (e.g. have a key)."""
+    return [
+        slot
+        for slot in state.tryon_slots
+        if "scene" in slot.provider.capabilities and getattr(slot.provider, "available", True)
+    ]
+
+
+async def scene_look(state, record: UserRecord, look: Look, scene: str) -> str | None:
+    """A photo of the user wearing `look` at the event. Returns its URL, or None on failure.
+
+    Uses the original photo + the look's garments + the scene in one call (scene-capable
+    providers only; Google VTO can't do scenes). Callers check scene_slots() first.
+    """
+    garments = [p for p in _catalog_items(state, look) if p.tryon_image]
+    slots = scene_slots(state)
+    if not (record.photo_key and garments and slots):
+        return None
+    request = TryOnRequest(
+        person_image=str(state.storage.local_path(record.photo_key)),
+        garments=[str(BACKEND_ROOT / p.tryon_image) for p in garments],
+        scene=scene,
+    )
+    try:
+        result = await try_on(slots, request)
+    except AllProvidersFailed:
+        return None
+    key = f"scene/{record.user.id}/{look.id}.png"
+    dest = state.storage.local_path(key)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    await asyncio.to_thread(shutil.copyfile, result.image, dest)
+    return state.storage.url(key)
+
+
 def _catalog_items(state, look: Look) -> list[CatalogProduct]:
     """The catalog entries behind a look's items (they carry the internal try-on images)."""
     return [p for item in look.items if (p := state.products.get(item.id)) is not None]
