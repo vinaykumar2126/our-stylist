@@ -3,7 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- Production CSP <meta> is injected at build time by vite.config.ts so Vite dev HMR inline styles work cleanly. -->
+    <!-- The Content-Security-Policy <meta> is added to PRODUCTION builds only (see vite.config.ts):
+         in `npm run dev`, Vite injects inline <style> tags that this policy would block.
+         TODO(security): also send CSP, frame-ancestors 'none' and X-Frame-Options as HTTP
+         response headers from the production host. -->
     <title>Stylist — Personal AI Stylist &amp; Shoppable Looks</title>
   </head>
   <body>

@@ -17,7 +17,7 @@ import {
   INITIAL_SMS_LOGS,
   INITIAL_USER,
 } from "./data/mockData";
-import { getApiStatus, stylistApi } from "./lib/api";
+import { isLiveApiConfigured, mockModeReason, stylistApi } from "./lib/api";
 import { maskPhone } from "./lib/security";
 import type {
   AlertTrigger,
@@ -158,14 +158,10 @@ export const App: React.FC = () => {
   };
 
   const handleChangeCartSize = async (cartItemId: string, size: string) => {
-    const existingItem = cart.groups
-      .flatMap((g) => g.items)
-      .find((item) => item.id === cartItemId);
-    if (!existingItem) return;
     try {
-      const updatedCart = await stylistApi.updateCartItemSize(existingItem, size);
+      const updatedCart = await stylistApi.updateCartItemSize(cartItemId, size);
       setCart(updatedCart);
-      setToastMessage(`Updated ${existingItem.product.name} to size ${size}.`);
+      setToastMessage(`Updated item to size ${size}.`);
     } catch (err) {
       setToastMessage(err instanceof Error ? err.message : "Could not update item size.");
     }
@@ -261,8 +257,6 @@ export const App: React.FC = () => {
     setToastMessage("New styled looks loaded.");
   };
 
-  const apiStatus = getApiStatus();
-
   return (
     <div className="app-shell">
       <TopNav
@@ -272,18 +266,18 @@ export const App: React.FC = () => {
         phoneE164={onboarding.phoneE164}
         phoneConnected={onboarding.phoneConnected}
         userName={onboarding.fullName}
-        apiModeLabel={apiStatus.mode === "live" ? "Live API" : "Demo data (Mock)"}
+        apiModeLabel={isLiveApiConfigured() ? "Live API" : "Mock (docs/API.md v1)"}
         onOpenNewLook={() => setNewLookOpen(true)}
       />
 
-      <main className="page-container">
-        {apiStatus.mode === "mock" && (
-          <div className="demo-banner" role="status">
-            <span className="demo-banner-badge">Demo data</span>
-            <span className="demo-banner-reason">{apiStatus.reason}</span>
-          </div>
-        )}
+      {mockModeReason() && (
+        <div className="banner-demo" role="status">
+          <strong>Demo data</strong>
+          <span>Not connected to the Stylist backend. {mockModeReason()}</span>
+        </div>
+      )}
 
+      <main className="page-container">
         {toastMessage && (
           <div className="banner-toast" role="status">
             <span>{toastMessage}</span>

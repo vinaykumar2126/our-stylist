@@ -209,6 +209,7 @@ export const GarmentThumbnail: React.FC<{ category: string; colors: string[] }> 
     sage: "#7d8d6a",
     indigo: "#2e4163",
     burgundy: "#8f2d42",
+    charcoal: "#383b42",
   };
   const primary = fillMap[colors[0]?.toLowerCase() ?? ""] ?? "#c7b8a5";
 
