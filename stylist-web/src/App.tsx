@@ -17,7 +17,7 @@ import {
   INITIAL_SMS_LOGS,
   INITIAL_USER,
 } from "./data/mockData";
-import { isLiveApiConfigured, stylistApi } from "./lib/api";
+import { getApiStatus, stylistApi } from "./lib/api";
 import { maskPhone } from "./lib/security";
 import type {
   AlertTrigger,
@@ -158,8 +158,17 @@ export const App: React.FC = () => {
   };
 
   const handleChangeCartSize = async (cartItemId: string, size: string) => {
-    const updatedCart = await stylistApi.updateCartItemSize(cartItemId, size);
-    setCart(updatedCart);
+    const existingItem = cart.groups
+      .flatMap((g) => g.items)
+      .find((item) => item.id === cartItemId);
+    if (!existingItem) return;
+    try {
+      const updatedCart = await stylistApi.updateCartItemSize(existingItem, size);
+      setCart(updatedCart);
+      setToastMessage(`Updated ${existingItem.product.name} to size ${size}.`);
+    } catch (err) {
+      setToastMessage(err instanceof Error ? err.message : "Could not update item size.");
+    }
   };
 
   const handleRemoveCartItem = async (cartItemId: string) => {
@@ -217,7 +226,7 @@ export const App: React.FC = () => {
           subtitle: look.title,
           storeSummary: Array.from(new Set(look.items.map((i) => i.store))).join(" + "),
           illustration:
-            look.items.some((i) => i.name.toLowerCase().includes("knit"))
+            look.items.some((i) => /knit|turtleneck/i.test(i.name))
               ? "holiday-knit"
               : idx === 0
                 ? "napa-terracotta"
@@ -252,6 +261,8 @@ export const App: React.FC = () => {
     setToastMessage("New styled looks loaded.");
   };
 
+  const apiStatus = getApiStatus();
+
   return (
     <div className="app-shell">
       <TopNav
@@ -261,11 +272,18 @@ export const App: React.FC = () => {
         phoneE164={onboarding.phoneE164}
         phoneConnected={onboarding.phoneConnected}
         userName={onboarding.fullName}
-        apiModeLabel={isLiveApiConfigured() ? "Live HTTPS API" : "Mock (docs/API.md v1)"}
+        apiModeLabel={apiStatus.mode === "live" ? "Live API" : "Demo data (Mock)"}
         onOpenNewLook={() => setNewLookOpen(true)}
       />
 
       <main className="page-container">
+        {apiStatus.mode === "mock" && (
+          <div className="demo-banner" role="status">
+            <span className="demo-banner-badge">Demo data</span>
+            <span className="demo-banner-reason">{apiStatus.reason}</span>
+          </div>
+        )}
+
         {toastMessage && (
           <div className="banner-toast" role="status">
             <span>{toastMessage}</span>

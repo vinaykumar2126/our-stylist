@@ -983,3 +983,32 @@ a {
   gap: 12px;
   margin-bottom: 18px;
 }
+
+.demo-banner {
+  background: var(--bg-linen);
+  border: 1px solid var(--border-warm);
+  border-radius: var(--radius-md);
+  padding: 9px 14px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.demo-banner-badge {
+  background: var(--accent-burgundy-soft);
+  color: var(--accent-burgundy);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.demo-banner-reason {
+  color: var(--text-primary);
+}

@@ -22,8 +22,55 @@ import type {
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").trim().replace(/\/+$/, "");
 const API_MODE = (import.meta.env.VITE_API_MODE ?? "mock").trim().toLowerCase();
 
-export const isLiveApiConfigured = (): boolean =>
-  API_MODE === "live" && API_BASE_URL.startsWith("https://");
+function isValidApiBaseUrl(raw: string): boolean {
+  if (!raw) return false;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "https:") return true;
+    return (
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+    );
+  } catch {
+    return false;
+  }
+}
+
+export type ApiStatus = {
+  mode: "live" | "mock";
+  reason: string | null;
+};
+
+export function getApiStatus(): ApiStatus {
+  const urlValid = isValidApiBaseUrl(API_BASE_URL);
+  if (API_MODE === "live" && urlValid) {
+    return { mode: "live", reason: null };
+  }
+  if (API_MODE === "live" && !API_BASE_URL) {
+    return {
+      mode: "mock",
+      reason: "VITE_API_MODE=live is set, but VITE_API_BASE_URL is empty.",
+    };
+  }
+  if (API_MODE === "live" && !urlValid) {
+    return {
+      mode: "mock",
+      reason: "VITE_API_BASE_URL must use https:// or http://localhost / 127.0.0.1.",
+    };
+  }
+  if (API_BASE_URL) {
+    return {
+      mode: "mock",
+      reason: `VITE_API_BASE_URL is set (${API_BASE_URL}), but VITE_API_MODE is "${API_MODE || "mock"}" instead of "live".`,
+    };
+  }
+  return {
+    mode: "mock",
+    reason: "VITE_API_BASE_URL is not configured (set VITE_API_MODE=live to connect a backend).",
+  };
+}
+
+export const isLiveApiConfigured = (): boolean => getApiStatus().mode === "live";
 
 function recomputeCart(items: CartItem[]): Cart {
   const byStore = new Map<string, CartItem[]>();
@@ -86,13 +133,8 @@ class MockBackendStore {
     return structuredClone(this.user);
   }
 
-  updateMe(patch: { sizes?: Partial<Sizes>; style_profile?: string | null }): User {
-    if (patch.sizes) {
-      this.user.sizes = { ...this.user.sizes, ...patch.sizes };
-    }
-    if (patch.style_profile !== undefined) {
-      this.user.style_profile = patch.style_profile;
-    }
+  updateMe(patch: { sizes: Partial<Sizes> }): User {
+    this.user.sizes = { ...this.user.sizes, ...patch.sizes };
     return structuredClone(this.user);
   }
 
@@ -153,9 +195,9 @@ class MockBackendStore {
           {
             id: crypto.randomUUID(),
             job_id: jobId,
-            title: "Tailored ivory linen + gold accent",
-            items: [MOCK_PRODUCTS.linenBlazer, MOCK_PRODUCTS.linenTrouser],
-            total: { amount_cents: 19600, currency: "USD" },
+            title: "Ribbed turtleneck + dark denim",
+            items: [MOCK_PRODUCTS.merinoTurtleneck, MOCK_PRODUCTS.darkJeans],
+            total: { amount_cents: 8399, currency: "USD" },
             tryon: { status: "pending", image_url: null },
             critic: { status: "pending" },
             saved: false,
@@ -340,7 +382,6 @@ async function liveFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers,
-    credentials: "include",
   });
   if (res.status === 204) {
     return undefined as T;
@@ -365,7 +406,7 @@ export const stylistApi = {
     return mockStore.getMe();
   },
 
-  async updateMe(patch: { sizes?: Partial<Sizes>; style_profile?: string | null }): Promise<User> {
+  async updateMe(patch: { sizes: Partial<Sizes> }): Promise<User> {
     if (isLiveApiConfigured()) {
       return liveFetch<User>("/api/me", {
         method: "PATCH",
@@ -453,8 +494,24 @@ export const stylistApi = {
     return mockStore.addCartItem(payload);
   },
 
-  async updateCartItemSize(cartItemId: string, size: string): Promise<Cart> {
-    return mockStore.updateCartItemSize(cartItemId, size);
+  async updateCartItemSize(item: CartItem, size: string): Promise<Cart> {
+    if (isLiveApiConfigured()) {
+      // Add the replacement size first so a failed request never drops the item.
+      await liveFetch<CartItem>("/api/cart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          product_id: item.product.id,
+          size,
+          look_id: item.look_id,
+        }),
+      });
+      await liveFetch<void>(`/api/cart/${encodeURIComponent(item.id)}`, {
+        method: "DELETE",
+      });
+      return liveFetch<Cart>("/api/cart");
+    }
+    return mockStore.updateCartItemSize(item.id, size);
   },
 
   async removeCartItem(cartItemId: string): Promise<void> {

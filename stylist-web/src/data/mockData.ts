@@ -148,6 +148,17 @@ export const MOCK_PRODUCTS: Record<string, Product> = {
     image_url: "mock://garment/cable-knit",
     buy_url: "https://www.nordstrom.com/",
   },
+  merinoTurtleneck: {
+    id: "11111111-2222-4333-8444-555555555403",
+    name: "Ribbed Merino Turtleneck",
+    store: "Example Store",
+    category: "top",
+    colors: ["burgundy"],
+    price: { amount_cents: 4400, currency: "USD" },
+    sizes: ["XS", "S", "M", "L"],
+    image_url: "mock://garment/merino-turtleneck",
+    buy_url: "https://www.nordstrom.com/",
+  },
   darkJeans: {
     id: "66666666-7777-4888-9999-000000000402",
     name: "Slim Dark-Wash Jeans",
