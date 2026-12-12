@@ -4,12 +4,16 @@ version = "0.1.0"
 description = "Stylist: an AI stylist you text."
 requires-python = ">=3.11"
 dependencies = [
+    "fastapi>=0.168.0",
     "google-genai>=3.8.0",
+    "httpx>=0.29.0",
     "openai>=3.66.0",
     "pillow>=13.0.0",
     "pydantic>=2.7",
     "python-dotenv>=1.2.4",
+    "python-multipart>=0.0.34",
     "pyyaml>=6.0",
+    "uvicorn[standard]>=0.56.0",
 ]
 
 [dependency-groups]
@@ -31,3 +35,7 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "ASYNC"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency-injection pattern (`x = Depends(...)`) is safe; not a mutable default.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.File", "fastapi.Form"]
