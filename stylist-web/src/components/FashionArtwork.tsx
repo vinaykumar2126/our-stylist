@@ -35,6 +35,20 @@ export const LookArtwork: React.FC<LookArtworkProps> = (props) => {
     );
   }
 
+  // No look-specific try-on (e.g. the onboarding preview): show the user's own saved photo.
+  // Look cards always pass `tryon`, so a card never passes off the plain photo as a try-on.
+  const ownPhotoUrl = !tryon && mode === "tryon" ? sanitizeImageUrl(props.customPhotoUrl) : null;
+  if (ownPhotoUrl && !photoBroken) {
+    return (
+      <img
+        className="tryon-photo"
+        src={ownPhotoUrl}
+        alt="Your full-body photo"
+        onError={() => setPhotoBroken(true)}
+      />
+    );
+  }
+
   const status = mode === "tryon" && tryon ? TRYON_STATUS_LABEL[tryon.status] : undefined;
   return (
     <>
