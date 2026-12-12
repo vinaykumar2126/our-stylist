@@ -1004,3 +1004,46 @@ a {
   letter-spacing: 0.06em;
   font-size: 11px;
 }
+
+/* Real virtual try-on photo (fills the card's 4:5 media box). */
+.tryon-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+
+/* Status note over the illustration when there's no try-on photo (yet). */
+.tryon-status {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(20, 19, 32, 0.78);
+  color: var(--text-on-dark);
+  font-size: 12px;
+  text-align: center;
+}
+
+.tryon-status.is-pending {
+  animation: tryon-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes tryon-pulse {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+/* Small try-on preview in the "New Event Look" progress list. */
+.tryon-thumb {
+  width: 44px;
+  height: 56px;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
