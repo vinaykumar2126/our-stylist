@@ -23,3 +23,8 @@ __pycache__/
 
 # Generated images
 stylist-backend/data/
+
+# Critic eval images (people, store photos): keep local only
+stylist-backend/eval/critic/images/*
+!stylist-backend/eval/critic/images/.gitkeep
+stylist-backend/eval/critic/results/

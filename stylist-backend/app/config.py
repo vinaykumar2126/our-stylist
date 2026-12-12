@@ -8,6 +8,8 @@ import yaml
 from pydantic import BaseModel, Field
 
 from app.images import ImagePolicy
+from app.providers.critic.base import CriticProvider
+from app.providers.critic.registry import build_critic
 from app.providers.router import ProviderSlot
 from app.providers.tryon.base import TryOnProvider
 from app.providers.tryon.registry import build_tryon
@@ -39,6 +41,7 @@ class ProviderChain(BaseModel):
 
 class Config(BaseModel):
     tryon: ProviderChain
+    critic: ProviderChain
     images: ImagePolicy = Field(default_factory=ImagePolicy)
 
 
@@ -48,8 +51,17 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
 
 @lru_cache
 def tryon_slots() -> list[ProviderSlot[TryOnProvider]]:
-    cfg = load_config()
+    """Try-on chain in configured order (override: TRYON_PROVIDERS=a,b)."""
     return [
         ProviderSlot(build_tryon(e.name, **e.settings), e.timeout_s)
-        for e in cfg.tryon.ordered("TRYON_PROVIDERS")
+        for e in load_config().tryon.ordered("TRYON_PROVIDERS")
+    ]
+
+
+@lru_cache
+def critic_slots() -> list[ProviderSlot[CriticProvider]]:
+    """Critic chain in configured order (override: CRITIC_PROVIDERS=a,b)."""
+    return [
+        ProviderSlot(build_critic(e.name, **e.settings), e.timeout_s)
+        for e in load_config().critic.ordered("CRITIC_PROVIDERS")
     ]

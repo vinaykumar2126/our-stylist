@@ -1,0 +1,39 @@
+# Critic eval cases: run with `make eval-critic` (calls real models; costs cents).
+# Put images in eval/critic/images/ (gitignored). Only use photos you have consent for.
+# Each case states what a sensible Critic MUST conclude; the eval checks it.
+#   image:    try-on image to judge (required)
+#   original: the person's original photo (optional; enables person/proportion checks)
+#   expect:   score_min / score_max (weighted 1-10), person_changed, proportions_changed
+
+cases:
+  - id: tuxedo-beach
+    image: tuxedo.jpg
+    occasion: Beach party on a hot sunny afternoon
+    items: [Black tuxedo jacket, Black tuxedo trousers, Patent leather shoes]
+    expect: { score_max: 4.5 }
+
+  - id: cozy-christmas
+    image: cozy-sweater.jpg
+    occasion: Cozy Christmas party at a friend's house, under $100
+    items: [Cream cable-knit sweater, Dark wash jeans, Brown leather boots]
+    expect: { score_min: 7 }
+
+  - id: shorts-funeral
+    image: shorts-tshirt.jpg
+    occasion: A funeral
+    items: [Bright graphic t-shirt, Cargo shorts, Flip-flops]
+    expect: { score_max: 3.5 }
+
+  - id: white-shirt-temple
+    image: pic3-white-shirt.png
+    original: pic3.png
+    occasion: Temple visit for a festival
+    items: [White oxford button-down shirt, Black trousers]
+    expect: { score_min: 6, person_changed: false }
+
+  - id: gap-model-shirt
+    image: gap1-white-shirt.png
+    original: gap1.png
+    occasion: Smart casual office day
+    items: [White oxford button-down shirt, Black cargo trousers]
+    expect: { person_changed: false, proportions_changed: false }
