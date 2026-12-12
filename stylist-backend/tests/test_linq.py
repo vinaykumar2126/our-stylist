@@ -397,3 +397,63 @@ def test_group_tie_and_no_votes(client, channel, state):
     post(client, group_event("stylist who won"))
     wait_until(lambda: "tie" in group_texts(channel)[-1])
     assert "Look 1 and Look 2" in group_texts(channel)[-1]
+
+
+def group_photo_event(text: str | None, phone: str = PHONE) -> dict:
+    event = message_event(text, image_url="https://cdn.linqapp.com/me.png", group=True)
+    event["data"]["chat"]["id"] = GROUP
+    event["data"]["sender_handle"]["handle"] = phone
+    return event
+
+
+def test_replay_of_the_real_group_conversation(client, channel, state):
+    """The exact messages a real user sent on 2026-12-12 that Stylist used to ignore."""
+    post(client, group_event("Hi"))
+    time.sleep(0.15)
+    assert channel.sent == [], "plain chat before addressing Stylist stays quiet"
+
+    post(client, group_event("Stylist"))
+    wait_until(lambda: group_texts(channel))
+    assert "Hi everyone" in group_texts(channel)[0]
+
+    # Follow-ups from the same person, without the name, inside the window:
+    post(client, group_photo_event("Give me the looks for the christmas"))
+    wait_until(lambda: any("When everyone has voted" in t for t in group_texts(channel)))
+    record = state.store.user_by_phone(PHONE)
+    assert record.photo_key, "the photo sent to Stylist became their try-on photo"
+    assert any(m.get("image") for m in channel.sent), "so the looks come with try-ons"
+
+
+def test_autocorrected_name_is_understood(client, channel):
+    post(client, group_event("Stylish give me my looks"))  # iPhone autocorrect
+    wait_until(lambda: any(t.startswith("On it!") for t in group_texts(channel)))
+
+
+def test_conversation_window_ignores_chatter_and_other_people(client, channel, state):
+    post(client, group_event("Stylist hi"))
+    wait_until(lambda: group_texts(channel))
+    before = len(channel.sent)
+    post(client, group_event("lol ok"))  # same person, but not a styling request
+    post(client, group_event("look for christmas", phone="+19998887777"))  # someone else
+    time.sleep(0.2)
+    assert len(channel.sent) == before
+
+    # After the window closes, the same person needs the name again.
+    state.store.engaged_until[(GROUP, PHONE)] = 0.0
+    post(client, group_event("look for christmas"))
+    time.sleep(0.2)
+    assert len(channel.sent) == before
+
+
+def test_photo_alone_sent_to_stylist_is_confirmed(client, channel, state):
+    post(client, group_photo_event("Stylist"))
+    wait_until(lambda: group_texts(channel))
+    assert group_texts(channel)[0].startswith("Got your photo")
+    assert state.store.user_by_phone(PHONE).photo_key
+
+
+def test_unaddressed_group_photos_are_ignored(client, channel, state):
+    post(client, group_photo_event(None))  # a random photo in normal chat
+    time.sleep(0.2)
+    assert channel.sent == []
+    assert state.store.user_by_phone(PHONE).photo_key is None

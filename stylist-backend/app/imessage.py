@@ -180,13 +180,22 @@ async def _on_reaction(state, data: dict) -> None:
 
 # --- group chats: styling on request + ❤️ voting ---------------------------------------
 
-MENTION = re.compile(r"(?<![\w])@?stylist\b[\s,:!.\-]*", re.I)
+# "Stylish" too: iPhone autocorrect turns "Stylist" into it all the time.
+MENTION = re.compile(r"(?<![\w])@?styli(?:st|sh)\b[\s,:!.\-]*", re.I)
+# Inside the conversation window, only messages that look like styling requests count.
+REQUEST_WORDS = re.compile(
+    r"\b(looks?|outfits?|wear|dress(?:ed)?|style|styled|clothes|fit|party|wedding|date|"
+    r"christmas|holiday|new year|nye|office|interview|dinner|brunch|festival|temple|"
+    r"birthday|concert|budget|under|cozy|formal|casual)\b|\$\s?\d",
+    re.I,
+)
+CONVERSATION_WINDOW_S = 5 * 60
 RESULTS = re.compile(r"\b(results?|winner|who won|tally|votes?|count)\b", re.I)
 GROUP_INTRO = (
     "Hi everyone 👋 I'm Stylist. Ask me like \"Stylist, Christmas party Saturday, cozy, "
     "under $100\" and I'll post 3 looks. ❤️ your favourite to vote, then say "
     '"Stylist results" to see the winner.\n\n'
-    "Want to see yourself in the looks? Text me a full-body photo privately first."
+    "Want to see yourself in the looks? Send me a full-body photo (here or privately)."
 )
 
 
@@ -215,11 +224,35 @@ def _reactor(data: dict) -> str | None:
 async def _on_group_message(state, data: dict, chat: dict, phone: str) -> None:
     parts = data.get("parts") or []
     text = " ".join(p.get("value", "") for p in parts if p.get("type") == "text").strip()
-    if not text or not _mentions_stylist(data, text, chat):
-        return  # normal group conversation: stay quiet
+    images = [
+        p
+        for p in parts
+        if p.get("type") == "media" and str(p.get("mime_type", "image/")).startswith("image/")
+    ]
     chat_id = chat["id"]
+    named = bool(text) and _mentions_stylist(data, text, chat)
+    in_conversation = state.store.is_engaged(chat_id, phone)
+    # Speak only when addressed by name, or when someone already talking to Stylist follows up
+    # with something that is clearly for it (a photo or a styling request). "lol" stays quiet.
+    if not (named or (in_conversation and (images or REQUEST_WORDS.search(text)))):
+        return
+    state.store.engage(chat_id, phone, CONVERSATION_WINDOW_S)
     channel = state.messaging
+    # Their own account; we don't touch record.linq_chat_id, so their 1:1 chat keeps working.
+    record = state.store.user_by_phone(phone)
     request = MENTION.sub(" ", text).strip(" ,.!?")
+
+    if images:
+        # A photo sent to Stylist (by name or mid-conversation) becomes their try-on photo.
+        if not await _save_photo(state, record, chat_id, images[0]):
+            return
+        if not request:
+            await channel.send_text(
+                chat_id,
+                'Got your photo ✅ Now ask me for looks, e.g. "Stylist, Christmas party, '
+                'cozy, under $100".',
+            )
+            return
 
     if RESULTS.search(request) and len(request.split()) <= 4:
         await _announce_winner(state, chat_id)
@@ -227,10 +260,6 @@ async def _on_group_message(state, data: dict, chat: dict, phone: str) -> None:
     if not request or request.lower() in GREETINGS:
         await channel.send_text(chat_id, GROUP_INTRO)
         return
-
-    # The requester's own (privately sent) photo is used for try-ons; never a group photo.
-    # Note: we don't touch record.linq_chat_id, so their 1:1 chat keeps working.
-    record = state.store.user_by_phone(phone)
     if state.store.active_job(record.user.id):
         await channel.send_text(chat_id, "Still working on the last request!")
         return

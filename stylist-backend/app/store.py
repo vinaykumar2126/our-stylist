@@ -4,6 +4,7 @@ In-memory for development: data resets when the server restarts. A Postgres (Sup
 implementation replaces this class later; the API routes only call these methods.
 """
 
+import time
 import uuid
 from dataclasses import dataclass, field
 
@@ -30,6 +31,7 @@ class InMemoryStore:
     vote_messages: dict[str, tuple[str, str]] = field(default_factory=dict)  # msg -> (job, look)
     votes: dict[str, dict[str, str]] = field(default_factory=dict)  # job -> {voter: look}
     group_jobs: dict[str, str] = field(default_factory=dict)  # group chat -> latest job id
+    engaged_until: dict[tuple[str, str], float] = field(default_factory=dict)  # (chat, who)
 
     # --- users ---
     def get_or_create_user(self, user_id: str) -> UserRecord:
@@ -113,6 +115,13 @@ class InMemoryStore:
     def job_by_id(self, job_id: str) -> Job | None:
         entry = self.jobs.get(job_id)
         return entry[1] if entry else None
+
+    # --- group conversation window ---
+    def engage(self, chat_id: str, who: str, seconds: float, now: float | None = None) -> None:
+        self.engaged_until[(chat_id, who)] = (now or time.monotonic()) + seconds
+
+    def is_engaged(self, chat_id: str, who: str, now: float | None = None) -> bool:
+        return self.engaged_until.get((chat_id, who), 0.0) > (now or time.monotonic())
 
     # --- webhook de-duplication ---
     def mark_event_processed(self, event_id: str) -> bool:
