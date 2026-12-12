@@ -1,10 +1,8 @@
 """HTTP routes implementing docs/API.md v1."""
 
-import asyncio
 import uuid
 
 from fastapi import APIRouter, Depends, Response, UploadFile
-from PIL import UnidentifiedImageError
 
 from app.api.deps import AppState, current_user, get_state
 from app.api.errors import ApiError
@@ -23,13 +21,12 @@ from app.api.schemas import (
     User,
     UserPatch,
 )
-from app.images import normalize_image
 from app.jobs import ack_message, run_style_job, start_job
+from app.services import MAX_PHOTO_BYTES, PhotoError, delete_photo, save_look, store_photo
 from app.store import UserRecord
 
 router = APIRouter()
 
-MAX_PHOTO_BYTES = 25 * 1024 * 1024
 ALLOWED_PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"}
 
 
@@ -82,31 +79,18 @@ async def upload_photo(
     if photo.content_type and photo.content_type.lower() not in ALLOWED_PHOTO_TYPES:
         raise ApiError(415, "invalid_image", "Please choose a JPEG, PNG, WebP, or HEIC photo.")
     raw = await photo.read(MAX_PHOTO_BYTES + 1)
-    if len(raw) > MAX_PHOTO_BYTES:
-        raise ApiError(413, "photo_too_large", "Photo must be 25 MB or smaller.")
     try:
-        data, mime = await asyncio.to_thread(normalize_image, raw, state.image_policy)
-    except (UnidentifiedImageError, OSError) as e:
-        raise ApiError(
-            415, "invalid_image", "We couldn't read that image. Please try a JPEG or PNG photo."
-        ) from e
-    # TODO(photo check): reject non-full-body photos with 422 photo_not_usable (vision model).
-    ext = "jpg" if mime == "image/jpeg" else "png"
-    key = f"photos/{record.user.id}/{uuid.uuid4().hex}.{ext}"
-    state.storage.save(key, data)
-    if record.photo_key:
-        state.storage.delete(record.photo_key)
-    record.photo_key = key
+        await store_photo(state, record, raw)
+    except PhotoError as e:
+        raise ApiError(e.status, e.code, e.message) from e
     return user_view(state, record)
 
 
 @router.delete("/api/photo", status_code=204)
-def delete_photo(
+def delete_photo_route(
     state: AppState = Depends(get_state), record: UserRecord = Depends(current_user)
 ) -> Response:
-    if record.photo_key:
-        state.storage.delete(record.photo_key)
-        record.photo_key = None
+    delete_photo(state, record)
     return Response(status_code=204)
 
 
@@ -149,28 +133,6 @@ def get_looks(
     if saved:
         looks = [look for look in looks if look.saved]
     return LooksList(looks=looks[:50])
-
-
-SIZE_FOR_CATEGORY = {
-    "top": "top",
-    "dress": "top",
-    "outerwear": "top",
-    "bottom": "bottom",
-    "shoes": "shoes",
-}
-
-
-def save_look(state: AppState, record: UserRecord, look: Look) -> Look:
-    """Mark a look saved and add its items to the cart (idempotent)."""
-    look.saved = True
-    items = state.store.cart_items(record.user.id)
-    for product in look.items:
-        if any(i.product.id == product.id and i.look_id == look.id for i in items):
-            continue
-        size_field = SIZE_FOR_CATEGORY.get(product.category)
-        size = getattr(record.user.sizes, size_field) if size_field else None
-        items.append(CartItem(id=str(uuid.uuid4()), product=product, size=size, look_id=look.id))
-    return look
 
 
 @router.post("/api/looks/{look_id}/save", response_model=Look)

@@ -24,6 +24,8 @@ class InMemoryStore:
     jobs: dict[str, tuple[str, Job]] = field(default_factory=dict)  # job_id -> (user_id, job)
     cart: dict[str, list[CartItem]] = field(default_factory=dict)  # user_id -> items
     processed_events: set[str] = field(default_factory=set)  # webhook de-duplication
+    look_messages: dict[str, tuple[str, str]] = field(default_factory=dict)  # msg -> (user, look)
+    delivered: dict[str, list[str]] = field(default_factory=dict)  # user -> look ids, in order
 
     # --- users ---
     def get_or_create_user(self, user_id: str) -> UserRecord:
@@ -53,6 +55,10 @@ class InMemoryStore:
                 return job
         return None
 
+    def latest_job(self, user_id: str) -> Job | None:
+        jobs = [job for owner, job in self.jobs.values() if owner == user_id]
+        return max(jobs, key=lambda job: job.created_at, default=None)
+
     def looks(self, user_id: str) -> list[Look]:
         """All looks for a user, newest first."""
         looks = [
@@ -66,6 +72,20 @@ class InMemoryStore:
     # --- cart ---
     def cart_items(self, user_id: str) -> list[CartItem]:
         return self.cart.setdefault(user_id, [])
+
+    # --- iMessage: map sent messages to looks ---
+    def remember_look_message(self, message_id: str, user_id: str, look_id: str) -> None:
+        self.look_messages[message_id] = (user_id, look_id)
+
+    def look_for_message(self, message_id: str) -> tuple[str, str] | None:
+        return self.look_messages.get(message_id)
+
+    def mark_delivered(self, user_id: str, look_id: str) -> None:
+        self.delivered.setdefault(user_id, []).append(look_id)
+
+    def last_delivered_look(self, user_id: str) -> Look | None:
+        ids = self.delivered.get(user_id) or []
+        return self.find_look(user_id, ids[-1]) if ids else None
 
     # --- webhook de-duplication ---
     def mark_event_processed(self, event_id: str) -> bool:

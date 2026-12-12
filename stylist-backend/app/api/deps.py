@@ -8,6 +8,7 @@ from fastapi import Request
 from app.images import ImagePolicy
 from app.products.base import ProductSource
 from app.providers.critic.base import CriticProvider
+from app.providers.messaging.base import MessagingChannel
 from app.providers.router import ProviderSlot
 from app.providers.tryon.base import TryOnProvider
 from app.settings import Settings
@@ -27,6 +28,7 @@ class AppState:
     tryon_slots: list[ProviderSlot[TryOnProvider]]
     critic_slots: list[ProviderSlot[CriticProvider]]
     image_policy: ImagePolicy = field(default_factory=ImagePolicy)
+    messaging: MessagingChannel | None = None  # Linq; None when LINQ_API_KEY isn't set
     # Keep references to background jobs so they aren't garbage-collected mid-run.
     tasks: set[asyncio.Task] = field(default_factory=set)
 
