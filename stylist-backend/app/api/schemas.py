@@ -139,6 +139,14 @@ class CartAdd(BaseModel):
     look_id: str | None = None
 
 
+class SessionRequest(BaseModel):
+    link_token: str = Field(min_length=10, max_length=200)
+
+
+class SessionOut(BaseModel):
+    session_token: str
+
+
 class Health(BaseModel):
     status: Literal["ok"] = "ok"
     tryon: list[str]

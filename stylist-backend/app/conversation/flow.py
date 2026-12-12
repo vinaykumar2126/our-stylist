@@ -94,6 +94,7 @@ class Flow:
 
     async def _on_cart(self, intent: Intent, got_photo: bool) -> None:
         await self.say(self._cart_summary())
+        await self._send_cart_link()
 
     async def _on_results(self, intent: Intent, got_photo: bool) -> None:
         if self.convo.is_group:
@@ -327,6 +328,7 @@ class Flow:
             save_look(self.state, self.record, job.looks[n - 1])
         self.convo.picked = numbers
         await self.say(f"Added {_list_numbers(numbers)} to your cart 🛍️\n{self._cart_summary()}")
+        await self._send_cart_link()
 
     async def _on_scene(self, intent: Intent, got_photo: bool) -> None:
         await self.say(
@@ -338,6 +340,23 @@ class Flow:
             await self._after_photo()
         else:
             await self.say(self._next_step_hint())
+
+    async def _send_cart_link(self) -> None:
+        """A personal link that opens the website as this user (same cart, photo and looks).
+
+        It signs the browser in as them, so it's never posted in a group: it goes to their
+        private chat with Stylist instead.
+        """
+        token = self.state.store.create_link_token(self.record.user.id)
+        url = f"{self.state.settings.public_web_url}/?link={token}"
+        message = f"See your cart on the web: {url}\n(Personal link, don't share it.)"
+        if not self.convo.is_group:
+            await self.say(message)
+        elif self.record.linq_chat_id:
+            await self.channel.send_text(self.record.linq_chat_id, message)
+            await self.say("I've sent your cart link to you privately 🔒")
+        else:
+            await self.say('Text me "cart" privately and I\'ll send you a link to your cart 🔒')
 
     # --- helpers ------------------------------------------------------------------------
 

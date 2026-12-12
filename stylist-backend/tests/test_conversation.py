@@ -75,8 +75,8 @@ def test_target_conversation_step_by_step(linq_client, channel, linq_state):
     assert links.startswith("Look 3:") and "http" in links
     assert 'Say "add to cart"' in links
 
-    added = ask(linq_client, channel, "add to cart")
-    assert added.startswith("Added look 3 to your cart")
+    ask(linq_client, channel, "add to cart", until=lambda t: "See your cart on the web" in t)
+    assert any(t.startswith("Added look 3 to your cart") for t in texts(channel))
     user_id = linq_state.store.user_by_phone(PHONE).user.id
     job = linq_state.store.latest_job(user_id)
     assert len(linq_state.store.cart_items(user_id)) == len(job.looks[2].items)
@@ -178,8 +178,10 @@ def test_group_flow_votes_pick_the_winner(linq_client, channel, linq_state):
     assert winner.startswith("🏆 Look 2 wins with 3 votes")
     assert "http" in winner, "the winner comes with buy links"
 
-    added = group_ask(linq_client, channel, "Stylist add to cart")
-    assert added.startswith("Added look 2 to your cart")
+    reply = group_ask(linq_client, channel, "Stylist add to cart", until=lambda t: "privately" in t)
+    assert any(t.startswith("Added look 2 to your cart") for t in texts(channel, GROUP))
+    assert "Text me" in reply, "no private chat yet, so no link in the group"
+    assert not any("?link=" in t for t in texts(channel, GROUP)), "never post a login link"
     requester = linq_state.store.user_by_phone(PHONE).user.id
     assert linq_state.store.cart_items(requester), "into the requester's cart"
 
@@ -216,3 +218,53 @@ def test_autocorrected_name_is_understood(linq_client, channel):
 def test_photo_alone_sent_to_stylist_is_confirmed(linq_client, channel, linq_state):
     assert group_ask(linq_client, channel, "Stylist", photo=True).startswith("Got your photo")
     assert linq_state.store.user_by_phone(PHONE).photo_key
+
+
+# --- one cart across iMessage and the website ---------------------------------------------
+
+
+def test_cart_link_opens_the_same_cart_on_the_website(linq_client, channel, linq_state):
+    ask(linq_client, channel, "office day under $200")
+    ask(linq_client, channel, photo=True)
+    ask(linq_client, channel, "2", until=tryons_done)
+    ask(linq_client, channel, "2")
+    link_msg = ask(linq_client, channel, "add to cart", until=lambda t: "?link=" in t)
+    token = link_msg.split("?link=")[1].split()[0]
+
+    # The website exchanges the texted link for a session...
+    session = linq_client.post("/api/session", json={"link_token": token})
+    assert session.status_code == 200
+    auth = {"Authorization": f"Bearer {session.json()['session_token']}"}
+
+    # ...and now sees the iMessage user's cart, photo and looks.
+    cart = linq_client.get("/api/cart", headers=auth).json()
+    imessage_user = linq_state.store.user_by_phone(PHONE).user.id
+    assert (
+        cart["total"]["amount_cents"]
+        == sum(i.product.price.amount_cents for i in linq_state.store.cart_items(imessage_user))
+        > 0
+    )
+    assert linq_client.get("/api/me", headers=auth).json()["has_photo"] is True
+    assert linq_client.get("/api/looks", headers=auth).json()["looks"]
+
+    # Without the session it's still the separate local dev user.
+    assert linq_client.get("/api/cart").json()["total"]["amount_cents"] == 0
+
+
+def test_bad_or_expired_links_are_rejected(linq_client, linq_state):
+    assert linq_client.post("/api/session", json={"link_token": "x" * 20}).status_code == 401
+    user = linq_state.store.user_by_phone(PHONE).user.id
+    expired = linq_state.store.create_link_token(user, ttl_s=-1)
+    r = linq_client.post("/api/session", json={"link_token": expired})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "unauthorized"
+    r = linq_client.get("/api/me", headers={"Authorization": "Bearer not-a-session"})
+    assert r.status_code == 401
+
+
+def test_group_cart_link_goes_to_the_private_chat(linq_client, channel):
+    ask(linq_client, channel, "hi")  # the requester also has a 1:1 chat with Stylist
+    group_ask(linq_client, channel, "Stylist, office day under $200")
+    group_ask(linq_client, channel, "all", photo=True, until=lambda t: "Stylist results" in t)
+    group_ask(linq_client, channel, "Stylist add 1 to cart", until=lambda t: "privately" in t)
+    assert not any("?link=" in t for t in texts(channel, GROUP))
+    wait_until(lambda: any("?link=" in t for t in texts(channel, CHAT)))

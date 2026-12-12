@@ -21,6 +21,8 @@ class Settings(BaseModel):
     ]
     # Public URL of this backend, used to build image URLs the frontend and Linq can load.
     public_base_url: str = "http://localhost:8000"
+    # Public URL of the website, used in texted "see your cart" links.
+    public_web_url: str = "http://127.0.0.1:5173"
     data_dir: Path = BACKEND_ROOT / "data"
     catalog_path: Path = BACKEND_ROOT / "catalog" / "dev_catalog.json"
 
@@ -36,6 +38,7 @@ def get_settings() -> Settings:
     s = Settings(
         auth_mode=env.get("AUTH_MODE", "dev"),
         public_base_url=env.get("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/"),
+        public_web_url=env.get("PUBLIC_WEB_URL", "http://127.0.0.1:5173").rstrip("/"),
         linq_api_key=env.get("LINQ_API_KEY", ""),
         linq_webhook_secret=env.get("LINQ_WEBHOOK_SECRET", ""),
     )

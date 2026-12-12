@@ -48,11 +48,14 @@ export default defineConfig({
   plugins: [react(), cspForProductionBuilds()],
   server: {
     host: "127.0.0.1",
+    // `make tunnel-web` exposes this server at https://<random>.trycloudflare.com (phones)
+    allowedHosts: [".trycloudflare.com"],
     port: 5173,
     headers: SECURITY_HEADERS,
   },
   preview: {
     host: "127.0.0.1",
+    allowedHosts: [".trycloudflare.com"],
     port: 4173,
     headers: SECURITY_HEADERS,
   },

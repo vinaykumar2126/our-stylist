@@ -16,6 +16,8 @@ from app.api.schemas import (
     Look,
     LooksList,
     Money,
+    SessionOut,
+    SessionRequest,
     StyleAccepted,
     StyleRequest,
     User,
@@ -46,6 +48,19 @@ def health(state: AppState = Depends(get_state)) -> Health:
         tryon=[s.provider.name for s in state.tryon_slots],
         critic=[s.provider.name for s in state.critic_slots],
     )
+
+
+# --- linking: open the website as your iMessage self -------------------------
+
+
+@router.post("/api/session", response_model=SessionOut)
+def create_session(body: SessionRequest, state: AppState = Depends(get_state)) -> SessionOut:
+    session = state.store.claim_link(body.link_token)
+    if session is None:
+        raise ApiError(
+            401, "unauthorized", 'This link has expired. Text Stylist "cart" for a new one.'
+        )
+    return SessionOut(session_token=session)
 
 
 # --- profile and photo ------------------------------------------------------

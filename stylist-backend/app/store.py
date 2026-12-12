@@ -4,6 +4,7 @@ In-memory for development: data resets when the server restarts. A Postgres (Sup
 implementation replaces this class later; the API routes only call these methods.
 """
 
+import secrets
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -54,6 +55,8 @@ class InMemoryStore:
     group_jobs: dict[str, str] = field(default_factory=dict)  # group chat -> latest job id
     engaged_until: dict[tuple[str, str], float] = field(default_factory=dict)  # (chat, who)
     conversations: dict[str, Conversation] = field(default_factory=dict)
+    link_tokens: dict[str, tuple[str, float]] = field(default_factory=dict)  # token -> (user, exp)
+    sessions: dict[str, str] = field(default_factory=dict)  # browser session token -> user
 
     # --- users ---
     def get_or_create_user(self, user_id: str) -> UserRecord:
@@ -142,6 +145,26 @@ class InMemoryStore:
 
     def conversation_for_job(self, job_id: str) -> Conversation | None:
         return next((c for c in self.conversations.values() if c.job_id == job_id), None)
+
+    # --- linking iMessage to the website ---
+    def create_link_token(self, user_id: str, ttl_s: float = 7 * 24 * 3600) -> str:
+        """A secret, expiring token for a texted link that opens the website as this user."""
+        token = secrets.token_urlsafe(24)
+        self.link_tokens[token] = (user_id, time.time() + ttl_s)
+        return token
+
+    def claim_link(self, token: str) -> str | None:
+        """Exchange a valid link token for a browser session token. None if invalid/expired."""
+        user_id, expires = self.link_tokens.get(token, (None, 0.0))
+        if user_id is None or time.time() > expires:
+            return None
+        session = secrets.token_urlsafe(32)
+        self.sessions[session] = user_id
+        return session
+
+    def user_for_session(self, session: str) -> UserRecord | None:
+        user_id = self.sessions.get(session)
+        return self.users.get(user_id) if user_id else None
 
     # --- group conversation window ---
     def engage(self, chat_id: str, who: str, seconds: float, now: float | None = None) -> None:

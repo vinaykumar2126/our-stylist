@@ -35,6 +35,21 @@ Once live, the backend also serves this contract in machine-readable **OpenAPI**
 - Clients **never read or write the database directly**. Everything goes through this API.
 - The backend creates the user's profile automatically on their first authenticated call.
 
+### Linking iMessage and the website (available now, dev stage)
+iMessage users are identified by phone number. When they add to cart (or text "cart"), Stylist
+texts a **personal link**: `{website}/?link=<link_token>` (expires after 7 days; never posted in
+group chats). The client exchanges it for a session:
+
+```
+POST /api/session   {"link_token": "..."}   →   {"session_token": "..."}
+```
+
+Send `Authorization: Bearer <session_token>` on every call: the API then returns **that user's**
+photo, looks and cart, the same as in their iMessage chat. Remove `?link=` from the URL after
+claiming it. Invalid or expired link/session → `401 unauthorized` (drop the token and continue
+without it). With no token, the dev backend serves a single local user. Supabase sign-in will
+use the same `Bearer` header later.
+
 ### Errors
 Every error has the same shape, with a `message` that is safe to show to the user:
 
@@ -63,6 +78,7 @@ Clients should branch on `code`, never on `message` text (messages may be reword
 | Method + path | Auth | Purpose |
 |---|---|---|
 | `GET /health` | No | Is the backend up? |
+| `POST /api/session` | No | Exchange a texted `?link=` token for a session token |
 | `GET /api/me` | Yes | Profile: sizes, photo, style notes |
 | `PATCH /api/me` | Yes | Update sizes |
 | `POST /api/photo` | Yes | Upload or replace the full-body photo |
@@ -231,7 +247,6 @@ Marks the look as saved (`"saved": true`) **and** adds each item to the cart, us
 
 ## 3. Not decided yet (don't build these until they're added here)
 
-- **Linking iMessage and website accounts** (same memory on both channels): likely a one-time signed link texted by Stylist. Decided after Linq is tested (Wed Dec 9).
 - **Unsaving or removing a look**: add if a client needs it.
 - **Group voting** (Version 2).
 

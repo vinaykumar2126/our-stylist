@@ -343,7 +343,7 @@ class MockBackendStore {
 
 const mockStore = new MockBackendStore();
 
-async function liveFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function liveFetch<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Cache-Control", "no-store");
   const token = sessionStore.getToken();
@@ -357,6 +357,11 @@ async function liveFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (res.status === 204) {
     return undefined as T;
   }
+  if (res.status === 401 && token && !retried) {
+    // The session from an old link expired (or the dev backend restarted): drop it, retry once.
+    sessionStore.clear();
+    return liveFetch<T>(path, init, true);
+  }
   const body = await res.json().catch(() => null);
   if (!res.ok) {
     const errCode = body?.error?.code ?? "internal_error";
@@ -364,6 +369,29 @@ async function liveFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new StylistApiError(res.status, errCode, errMessage);
   }
   return body as T;
+}
+
+/**
+ * Open the website as your iMessage self: exchange the `?link=` token from a texted
+ * "see your cart" link for a session (POST /api/session). Same cart, photo and looks.
+ */
+export async function claimLinkFromUrl(): Promise<void> {
+  const url = new URL(window.location.href);
+  const linkToken = url.searchParams.get("link");
+  if (!linkToken) return;
+  url.searchParams.delete("link"); // keep the secret out of history, bookmarks and screenshots
+  window.history.replaceState(null, "", url.toString());
+  if (!isLiveApiConfigured()) return;
+  try {
+    const { session_token } = await liveFetch<{ session_token: string }>("/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ link_token: linkToken }),
+    });
+    sessionStore.setToken(session_token);
+  } catch {
+    // Expired or invalid link: continue without it (the app shows its usual state).
+  }
 }
 
 export const stylistApi = {
