@@ -26,6 +26,10 @@ class InMemoryStore:
     processed_events: set[str] = field(default_factory=set)  # webhook de-duplication
     look_messages: dict[str, tuple[str, str]] = field(default_factory=dict)  # msg -> (user, look)
     delivered: dict[str, list[str]] = field(default_factory=dict)  # user -> look ids, in order
+    # Group voting: which message shows which look, and each person's current vote.
+    vote_messages: dict[str, tuple[str, str]] = field(default_factory=dict)  # msg -> (job, look)
+    votes: dict[str, dict[str, str]] = field(default_factory=dict)  # job -> {voter: look}
+    group_jobs: dict[str, str] = field(default_factory=dict)  # group chat -> latest job id
 
     # --- users ---
     def get_or_create_user(self, user_id: str) -> UserRecord:
@@ -86,6 +90,29 @@ class InMemoryStore:
     def last_delivered_look(self, user_id: str) -> Look | None:
         ids = self.delivered.get(user_id) or []
         return self.find_look(user_id, ids[-1]) if ids else None
+
+    # --- group voting ---
+    def remember_vote_message(self, message_id: str, job_id: str, look_id: str) -> None:
+        self.vote_messages[message_id] = (job_id, look_id)
+
+    def record_vote(self, message_id: str, voter: str) -> bool:
+        """One vote per person per session; a new heart moves their vote. False if not a look."""
+        target = self.vote_messages.get(message_id)
+        if target is None:
+            return False
+        job_id, look_id = target
+        self.votes.setdefault(job_id, {})[voter] = look_id
+        return True
+
+    def tally(self, job_id: str) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for look_id in self.votes.get(job_id, {}).values():
+            counts[look_id] = counts.get(look_id, 0) + 1
+        return counts
+
+    def job_by_id(self, job_id: str) -> Job | None:
+        entry = self.jobs.get(job_id)
+        return entry[1] if entry else None
 
     # --- webhook de-duplication ---
     def mark_event_processed(self, event_id: str) -> bool:

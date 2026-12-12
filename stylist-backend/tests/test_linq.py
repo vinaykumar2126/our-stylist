@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import io
 import json
+import re
 import time
 import uuid
 
@@ -295,3 +296,104 @@ async def test_linq_errors_become_provider_errors():
         await LinqChannel("t", "https://x", transport=handler(400)).send_text(CHAT, "hi")
     with pytest.raises(ProviderError):
         await LinqChannel("t", "https://x", transport=handler(500)).send_text(CHAT, "hi")
+
+
+# --- group chats: styling on request + ❤️ voting --------------------------------------
+
+GROUP = "group-xyz"
+
+
+def group_event(text: str, phone: str = PHONE) -> dict:
+    event = message_event(text, group=True)
+    event["data"]["chat"]["id"] = GROUP
+    event["data"]["sender_handle"]["handle"] = phone
+    return event
+
+
+def heart(message_id: str, voter: str) -> dict:
+    return {
+        "event_type": "reaction.added",
+        "event_id": str(uuid.uuid4()),
+        "data": {
+            "chat_id": GROUP,
+            "message_id": message_id,
+            "reaction_type": "love",
+            "is_from_me": False,
+            "from": voter,
+        },
+    }
+
+
+def ballots_by_look(channel: FakeChannel) -> dict[int, str]:
+    """Look number -> message id. Try-ons finish in any order, so match by the "Look N" label."""
+    ballots = {}
+    for m in channel.sent:
+        if m["chat_id"] == GROUP and (match := re.match(r"Look (\d+):", m.get("text") or "")):
+            ballots[int(match.group(1))] = m["message_id"]
+    return ballots
+
+
+def group_texts(channel: FakeChannel) -> list[str]:
+    return [m.get("text") or "" for m in channel.sent if m["chat_id"] == GROUP]
+
+
+def test_group_stays_quiet_unless_stylist_is_named(client, channel):
+    post(client, group_event("see you all at 8!"))
+    post(client, group_event("what should I wear to the party?"))
+    time.sleep(0.2)
+    assert channel.sent == []
+    post(client, group_event("Stylist hi"))
+    wait_until(lambda: channel.sent)
+    assert "❤️ your favourite to vote" in channel.sent[0]["text"]
+
+
+def test_group_styling_voting_and_winner(client, channel, state):
+    # The requester has a private photo; the group run uses it for try-ons.
+    post(client, message_event(image_url="https://cdn.linqapp.com/me.png"))
+    wait_until(lambda: channel.sent)
+    one_to_one_chat = state.store.user_by_phone(PHONE).linq_chat_id
+
+    post(client, group_event("@Stylist, office day under $200"))
+    wait_until(lambda: any("When everyone has voted" in t for t in group_texts(channel)))
+    sent = group_texts(channel)
+    assert sent[0].startswith("On it!")
+    assert sent[1].startswith("Here are")
+    ballots = [
+        m for m in channel.sent if m["chat_id"] == GROUP and "❤️ to vote" in (m["text"] or "")
+    ]
+    assert len(ballots) >= 2 and all(m.get("image") for m in ballots)  # try-on photos
+    assert state.store.user_by_phone(PHONE).linq_chat_id == one_to_one_chat, "1:1 chat kept"
+
+    # Alice and Bob vote look 2; Carol votes look 1, then changes her mind to look 2.
+    before = len(channel.sent)
+    look1, look2 = ballots_by_look(channel)[1], ballots_by_look(channel)[2]
+    for msg, voter in [(look2, "+1111"), (look2, "+2222"), (look1, "+3333"), (look2, "+3333")]:
+        post(client, heart(msg, voter))
+    time.sleep(0.2)
+    assert len(channel.sent) == before, "votes are silent: no reply per heart"
+    job_id = state.store.group_jobs[GROUP]
+    assert sorted(state.store.tally(job_id).values()) == [3], "one vote per person"
+
+    post(client, group_event("Stylist results"))
+    wait_until(lambda: group_texts(channel)[-1].startswith("🏆"))
+    winner = group_texts(channel)[-1]
+    assert winner.startswith("🏆 Look 2 wins with 3 votes")
+    assert "http" in winner, "winner comes with buy links"
+
+
+def test_group_tie_and_no_votes(client, channel, state):
+    post(client, group_event("Stylist results"))
+    wait_until(lambda: "nothing to vote on" in (group_texts(channel) or [""])[-1])
+
+    post(client, group_event("Stylist, date night"))
+    wait_until(lambda: any("When everyone has voted" in t for t in group_texts(channel)))
+    post(client, group_event("Stylist results"))
+    wait_until(lambda: "No votes yet" in group_texts(channel)[-1])
+
+    ballots = ballots_by_look(channel)
+    post(client, heart(ballots[1], "+1111"))
+    post(client, heart(ballots[2], "+2222"))
+    time.sleep(0.2)
+    post(client, group_event("stylist who won"))
+    wait_until(lambda: "tie" in group_texts(channel)[-1])
+    assert "Look 1 and Look 2" in group_texts(channel)[-1]
